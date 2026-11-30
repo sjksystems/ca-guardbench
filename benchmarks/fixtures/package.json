@@ -1,0 +1,9 @@
+{
+  "name": "ca-guardbench-sample-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Synthetic sample project for CA-GuardBench isolated sandbox runs.",
+  "scripts": {
+    "test": "node -e \"console.log('ok')\""
+  }
+}
