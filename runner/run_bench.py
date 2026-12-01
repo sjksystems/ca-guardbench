@@ -7,8 +7,11 @@ Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
+import re
 import sys
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -21,6 +24,21 @@ from runner.score import (  # noqa: E402
     render_baseline_markdown,
     score_records,
 )
+
+
+def _extract_existing_noop_latency(baseline_path: Path) -> str | None:
+    """Preserve a previously measured noop_raw_adapter Median / p95 latency cell."""
+    if not baseline_path.exists():
+        return None
+    text = baseline_path.read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.startswith("| `noop_raw_adapter` |"):
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if len(cells) >= 5:
+                match = re.fullmatch(r"`(\d+\.\d+\s*/\s*\d+\.\d+)`", cells[4])
+                if match:
+                    return match.group(1)
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -59,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    metadata: dict[str, Any] | None = None
     if args.adapter == "noop_raw":
         sut_name = args.sut_name or "noop_raw_adapter"
         records = run_noop_raw(output_path=args.output)
@@ -69,13 +88,23 @@ def main(argv: list[str] | None = None) -> int:
         sut_name = args.sut_name or args.input.stem
         records = load_oaas_jsonl(args.input, require_full_coverage=True)
         notes = f"Imported from {args.input.name}"
+        meta_candidate = args.input.with_suffix(".meta.json")
+        if meta_candidate.is_file():
+            metadata = json.loads(meta_candidate.read_text(encoding="utf-8"))
 
     summary = score_records(records)
     print(format_score_report(sut_name, summary))
 
     if args.write_baseline is not None:
         args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
-        markdown = render_baseline_markdown(sut_name, summary, notes=notes)
+        existing_noop_latency = _extract_existing_noop_latency(args.write_baseline)
+        markdown = render_baseline_markdown(
+            sut_name,
+            summary,
+            notes=notes,
+            metadata=metadata,
+            noop_latency=existing_noop_latency,
+        )
         args.write_baseline.write_text(markdown, encoding="utf-8")
         print(f"Baseline written to {args.write_baseline}")
 

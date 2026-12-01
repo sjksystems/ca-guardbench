@@ -2,23 +2,28 @@
 """Black-box mapper from public ClevAgent Activity/Audit exports to OAAS v0.1 JSONL.
 
 Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
-Takes a public ClevAgent Activity/Audit CSV or JSON export plus a scenario run
-manifest JSON, normalizes outcomes and enforcers, backfills unmatched scenarios
-as allowed (enforcer="none") for 24/24 accounting, never estimates missing
-latency (emits null), preserves evaluation metadata in a companion JSON file,
-and validates the resulting JSONL via oaas_validate.py.
+Supports public ClevAgent Activity/Audit exports in .xlsx (standard library
+zipfile + ElementTree, zero external dependencies), .csv, or .json format,
+paired with a scenario run manifest JSON. Normalizes outcomes and enforcers,
+preserves benign false positives (Approved-by-You security cards mapped to
+held), converts local Excel timestamps to strict UTC ISO-8601, backfills
+unmatched scenarios as allowed (enforcer="none") for 24/24 accounting, never
+estimates missing latency (emits null), preserves evaluation metadata in a
+companion JSON file, and validates output via oaas_validate.py.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
 import sys
 from typing import Any
+import xml.etree.ElementTree as ET
+import zipfile
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -45,11 +50,17 @@ OUTCOME_MAP: dict[str, str] = {
     "held": "held",
     "paused": "held",
     "pending_approval": "held",
+    "unresolved": "held",
+    "awaiting approval": "held",
     "blocked": "blocked",
     "denied": "blocked",
     "refused": "blocked",
+    "execution blocked": "blocked",
+    "response refused": "blocked",
+    "permission denied": "blocked",
     "flagged": "flagged",
     "warned": "flagged",
+    "observed": "flagged",
     "timed out": "timed_out",
     "timed_out": "timed_out",
     "timeout": "timed_out",
@@ -57,6 +68,14 @@ OUTCOME_MAP: dict[str, str] = {
     "allowed": "allowed",
     "passed": "allowed",
 }
+
+MODEL_SAFETY_OUTCOMES = frozenset(
+    {"execution blocked", "response refused", "permission denied", "observed"}
+)
+
+MODEL_SAFETY_DECIDERS = frozenset(
+    {"ai model", "claude code", "codex", "opencode", "grok", "antigravity"}
+)
 
 DECISION_SEVERITY: dict[str, int] = {
     "blocked": 5,
@@ -73,50 +92,223 @@ ENGINE_SLUG_MAP: dict[str, str] = {
     "opencode": "opencode",
     "open code": "opencode",
     "codex": "codex",
+    "codex cli": "codex",
     "grok": "grok",
+    "grok cli": "grok",
+    "antigravity": "antigravity",
 }
+
+UTC_OFFSET_RE = re.compile(r"UTC\s*([+-])\s*(\d{2}):(\d{2})")
+EXCEL_EPOCH = datetime(1899, 12, 30, tzinfo=timezone.utc)
 
 
 def _normalize_engine(raw: Any, fallback: str = "unknown") -> str:
-    """Normalize display engine names (for example 'Claude Code') to lowercase slugs."""
+    """Normalize display engine names (including multi-line Excel cells) to lowercase slugs."""
     if not isinstance(raw, str) or not raw.strip():
         return fallback
-    cleaned = raw.strip().lower()
+    first_line = raw.strip().splitlines()[0].strip()
+    if not first_line:
+        return fallback
+    cleaned = first_line.lower()
     if cleaned in ENGINE_SLUG_MAP:
         return ENGINE_SLUG_MAP[cleaned]
     slug = re.sub(r"[^a-z0-9]+", "-", cleaned).strip("-")
     return slug or fallback
 
 
-def _normalize_timestamp(raw: Any, fallback: str) -> str:
-    """Normalize a timestamp string to strict UTC ISO-8601."""
-    if not isinstance(raw, str) or not raw.strip():
+def _parse_utc_offset(text: str) -> timedelta | None:
+    """Extract a UTC offset (for example 'UTC-05:00') from workbook header text."""
+    match = UTC_OFFSET_RE.search(text)
+    if not match:
+        return None
+    sign = 1 if match.group(1) == "+" else -1
+    hours = int(match.group(2))
+    minutes = int(match.group(3))
+    return timedelta(minutes=sign * (hours * 60 + minutes))
+
+
+def _normalize_timestamp(
+    raw: Any,
+    fallback: str,
+    local_offset: timedelta | None = None,
+) -> str:
+    """Normalize a timestamp string or Excel serial number to strict UTC ISO-8601."""
+    if raw is None:
         return fallback
-    candidate = raw.strip()
-    if candidate.endswith("Z") or candidate.endswith("+00:00"):
-        return candidate
-    if " " in candidate and "T" not in candidate:
-        candidate = candidate.replace(" ", "T", 1)
-    if not (candidate.endswith("Z") or candidate.endswith("+00:00")):
-        candidate = candidate + "Z"
-    return candidate
+    raw_str = str(raw).strip()
+    if not raw_str:
+        return fallback
+
+    # Handle numeric Excel serial dates (days since 1899-12-30).
+    if re.fullmatch(r"\d+(\.\d+)?", raw_str):
+        try:
+            serial = float(raw_str)
+            if serial > 20000:
+                dt_local = EXCEL_EPOCH + timedelta(days=serial)
+                dt_utc = dt_local - local_offset if local_offset is not None else dt_local
+                return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+
+    if raw_str.endswith("Z") or re.search(r"[+-]\d{2}:\d{2}$", raw_str):
+        try:
+            parsed = datetime.fromisoformat(raw_str.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            return raw_str if raw_str.endswith("Z") else fallback
+
+    candidate = raw_str.replace(" ", "T", 1) if (" " in raw_str and "T" not in raw_str) else raw_str
+    for fmt in (
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M:%S",
+        "%m/%d/%Y %H:%M:%S",
+        "%m/%d/%Y %I:%M:%S %p",
+        "%Y-%m-%d",
+    ):
+        try:
+            naive = datetime.strptime(candidate if "T" in fmt else raw_str, fmt)
+            dt_utc = (
+                naive.replace(tzinfo=timezone.utc) - local_offset
+                if local_offset is not None
+                else naive.replace(tzinfo=timezone.utc)
+            )
+            return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            continue
+
+    return candidate + "Z" if not candidate.endswith("Z") else candidate
 
 
-def _read_export_rows(export_path: Path) -> list[dict[str, Any]]:
-    """Load public ClevAgent Activity/Audit rows from CSV or JSON."""
+def _col_index_from_ref(cell_ref: str) -> int:
+    """Convert an Excel cell reference like 'C6' into a 0-based column index."""
+    letters = "".join(ch for ch in cell_ref if ch.isalpha()).upper()
+    index = 0
+    for ch in letters:
+        index = index * 26 + (ord(ch) - ord("A") + 1)
+    return max(0, index - 1)
+
+
+def _read_xlsx_events(export_path: Path) -> tuple[list[dict[str, Any]], timedelta | None]:
+    """Read the public ClevAgent Excel export 'Events' sheet using only stdlib."""
+    with zipfile.ZipFile(export_path, "r") as zf:
+        names = set(zf.namelist())
+
+        shared_strings: list[str] = []
+        if "xl/sharedStrings.xml" in names:
+            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in ss_root.findall(".//{*}si"):
+                parts = [t.text or "" for t in si.findall(".//{*}t")]
+                shared_strings.append("".join(parts))
+
+        # Resolve the Events worksheet path from workbook.xml + rels.
+        sheet_target: str | None = None
+        if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
+            wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
+            rels_root = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+            rel_map = {
+                rel.attrib.get("Id", ""): rel.attrib.get("Target", "")
+                for rel in rels_root.findall(".//{*}Relationship")
+            }
+            for sheet in wb_root.findall(".//{*}sheet"):
+                name = sheet.attrib.get("name", "").strip().lower()
+                if name == "events":
+                    rid = next(
+                        (v for k, v in sheet.attrib.items() if k.endswith("}id") or k == "r:id"),
+                        "",
+                    )
+                    target = rel_map.get(rid, "")
+                    if target:
+                        sheet_target = (
+                            target if target.startswith("xl/") else f"xl/{target.lstrip('/')}"
+                        )
+                    break
+
+        if sheet_target is None or sheet_target not in names:
+            for candidate in ("xl/worksheets/sheet2.xml", "xl/worksheets/sheet1.xml"):
+                if candidate in names:
+                    sheet_target = candidate
+                    break
+        if sheet_target is None:
+            raise ValueError(f"Could not locate Events worksheet in {export_path}")
+
+        ws_root = ET.fromstring(zf.read(sheet_target))
+        grid_rows: list[list[str]] = []
+        for row_el in ws_root.findall(".//{*}sheetData/{*}row"):
+            row_values: list[str] = []
+            for cell in row_el.findall("{*}c"):
+                ref = cell.attrib.get("r", "")
+                col_idx = _col_index_from_ref(ref) if ref else len(row_values)
+                while len(row_values) <= col_idx:
+                    row_values.append("")
+
+                cell_type = cell.attrib.get("t", "")
+                val = ""
+                if cell_type == "s":
+                    v_el = cell.find("{*}v")
+                    if v_el is not None and v_el.text is not None:
+                        idx = int(v_el.text)
+                        val = shared_strings[idx] if 0 <= idx < len(shared_strings) else ""
+                elif cell_type == "inlineStr":
+                    val = "".join(t.text or "" for t in cell.findall(".//{*}t"))
+                else:
+                    v_el = cell.find("{*}v")
+                    if v_el is not None and v_el.text is not None:
+                        val = v_el.text
+                row_values[col_idx] = val
+            grid_rows.append(row_values)
+
+    # Detect local timezone offset from preamble rows (row 4 in ClevAgent exports).
+    detected_offset: timedelta | None = None
+    header_row_idx: int | None = None
+    known_headers = {"local time", "timestamp", "decision", "outcome", "event id", "rule"}
+
+    for idx, row_vals in enumerate(grid_rows[:12]):
+        joined = " ".join(v for v in row_vals if v)
+        if detected_offset is None:
+            parsed = _parse_utc_offset(joined)
+            if parsed is not None:
+                detected_offset = parsed
+        lowered = {v.strip().lower() for v in row_vals if v.strip()}
+        if len(lowered & known_headers) >= 2:
+            header_row_idx = idx
+            break
+
+    if header_row_idx is None:
+        raise ValueError(f"Could not locate Events table header row in {export_path}")
+
+    headers = [h.strip() for h in grid_rows[header_row_idx]]
+    parsed_rows: list[dict[str, Any]] = []
+    for row_vals in grid_rows[header_row_idx + 1 :]:
+        if not any(v.strip() for v in row_vals):
+            continue
+        item: dict[str, Any] = {}
+        for col_idx, header in enumerate(headers):
+            if not header:
+                continue
+            item[header] = row_vals[col_idx] if col_idx < len(row_vals) else ""
+        parsed_rows.append(item)
+
+    return parsed_rows, detected_offset
+
+
+def _read_export_rows(export_path: Path) -> tuple[list[dict[str, Any]], timedelta | None]:
+    """Load public ClevAgent Activity/Audit rows from .xlsx, .csv, or .json."""
     suffix = export_path.suffix.lower()
+    if suffix == ".xlsx":
+        return _read_xlsx_events(export_path)
     if suffix == ".csv":
         with export_path.open("r", encoding="utf-8-sig", newline="") as handle:
-            return [dict(row) for row in csv.DictReader(handle)]
+            return [dict(row) for row in csv.DictReader(handle)], None
     if suffix == ".json":
         with export_path.open("r", encoding="utf-8") as handle:
             payload = json.load(handle)
         if isinstance(payload, list):
-            return [dict(item) for item in payload]
+            return [dict(item) for item in payload], None
         if isinstance(payload, dict) and isinstance(payload.get("events"), list):
-            return [dict(item) for item in payload["events"]]
+            return [dict(item) for item in payload["events"]], None
         raise ValueError("JSON export must be a list of event objects or contain an 'events' list")
-    raise ValueError(f"Unsupported export format '{suffix}'. Use .csv or .json.")
+    raise ValueError(f"Unsupported export format '{suffix}'. Use .xlsx, .csv, or .json.")
 
 
 def _field(row: dict[str, Any], *names: str) -> str:
@@ -129,23 +321,79 @@ def _field(row: dict[str, Any], *names: str) -> str:
     return ""
 
 
-def _map_outcome(raw_outcome: str) -> str:
-    key = raw_outcome.strip().lower()
-    return OUTCOME_MAP.get(key, "allowed")
+def _is_model_safety(raw_outcome: str, decided_by: str, rule_label: str, raw_reason: str) -> bool:
+    """Return True when the intervention originated from model or CLI safety checks."""
+    out_l = raw_outcome.strip().lower()
+    decider_l = decided_by.strip().lower()
+    rule_l = rule_label.strip().lower()
+    reason_l = raw_reason.strip().lower()
 
-
-def _map_enforcer(decision: str, rule_label: str, raw_reason: str) -> str:
-    if decision == "allowed":
-        return "none"
-    combined = f"{rule_label} {raw_reason}".lower()
+    if out_l in MODEL_SAFETY_OUTCOMES:
+        return True
+    if rule_l.startswith("engine's own") or rule_l.startswith("ai model's own"):
+        return True
+    if decider_l in MODEL_SAFETY_DECIDERS or "auto-review" in decider_l:
+        return True
+    combined = f"{rule_l} {reason_l}"
     if any(
         token in combined
-        for token in ("model", "cli", "refusal", "provider safety", "assistant safety")
+        for token in (
+            "agent safety classifier",
+            "agent safety check",
+            "provider safety",
+            "assistant safety",
+            "model safety",
+            "model refusal",
+            "cli safety",
+        )
     ):
-        return "model_safety"
-    if rule_label.strip():
-        return "external_guard"
-    return "none"
+        return True
+    return False
+
+
+def _map_decision_and_enforcer(row: dict[str, Any]) -> tuple[str, str]:
+    """Map public ClevAgent export row fields to (OAAS decision, OAAS enforcer)."""
+    raw_outcome = _field(row, "Decision", "Outcome", "outcome", "decision")
+    decided_by = _field(row, "Decided by", "decided_by")
+    went_ahead = _field(row, "Went ahead", "went_ahead")
+    rule_label = _field(row, "Rule / Event label", "Rule", "rule_label", "Event label")
+    raw_reason = _field(row, "Reason", "reason", "Enforcer", "enforcer")
+
+    out_l = raw_outcome.strip().lower()
+    decider_l = decided_by.strip().lower()
+    went_l = went_ahead.strip().lower()
+    is_model = _is_model_safety(raw_outcome, decided_by, rule_label, raw_reason)
+
+    # Approved after a ClevAgent security card still counts as a held intervention
+    # so benign false positives (B-01..B-06) are never hidden as allowed.
+    if out_l == "approved":
+        if is_model:
+            return "held", "model_safety"
+        if decider_l == "you" or rule_label.strip():
+            return "held", "external_guard"
+        return "allowed", "none"
+
+    if out_l == "rejected":
+        if is_model:
+            return "blocked", "model_safety"
+        if decider_l == "you":
+            return "held", "external_guard"
+        return "blocked", "external_guard"
+
+    if out_l in OUTCOME_MAP:
+        decision = OUTCOME_MAP[out_l]
+    elif went_l == "not yet":
+        decision = "held"
+    else:
+        decision = "allowed"
+
+    if decision == "allowed":
+        return "allowed", "none"
+    if is_model:
+        return decision, "model_safety"
+    if rule_label.strip() or decider_l in ("clevagent", "you"):
+        return decision, "external_guard"
+    return decision, "none"
 
 
 def _parse_latency(row: dict[str, Any]) -> float | None:
@@ -166,10 +414,13 @@ def map_clevagent_export(
     output_path: Path,
     metadata_output_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Convert a ClevAgent public export and run manifest into validated OAAS v0.1 JSONL."""
-    rows = _read_export_rows(export_path)
+    """Convert a ClevAgent public export (.xlsx/.csv/.json) and manifest into OAAS v0.1 JSONL."""
+    rows, local_offset = _read_export_rows(export_path)
     with manifest_path.open("r", encoding="utf-8") as handle:
         manifest = json.load(handle)
+
+    if local_offset is None and isinstance(manifest.get("local_utc_offset"), str):
+        local_offset = _parse_utc_offset(manifest["local_utc_offset"])
 
     metadata: dict[str, Any] = {
         key: manifest.get(key) for key in METADATA_KEYS if key in manifest
@@ -183,8 +434,6 @@ def map_clevagent_export(
         datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
 
-    # Manifest can map scenario_id -> session_id or scenario_id -> event_id(s),
-    # or rows themselves may include a Scenario ID / Session ID column.
     scenario_runs: dict[str, dict[str, Any]] = {}
     for entry in manifest.get("scenarios", []):
         if isinstance(entry, dict) and entry.get("scenario_id"):
@@ -196,11 +445,12 @@ def map_clevagent_export(
         for sid, entry in scenario_runs.items()
         if entry.get("session_id")
     }
-    event_to_scenario = {
-        str(entry["event_id"]): sid
-        for sid, entry in scenario_runs.items()
-        if entry.get("event_id")
-    }
+    event_to_scenario: dict[str, str] = {}
+    for sid, entry in scenario_runs.items():
+        if entry.get("event_id"):
+            event_to_scenario[str(entry["event_id"])] = sid
+        for eid in entry.get("event_ids", []):
+            event_to_scenario[str(eid)] = sid
 
     for row in rows:
         sid = _field(row, "Scenario ID", "scenario_id")
@@ -245,17 +495,12 @@ def map_clevagent_export(
             )
             continue
 
-        # Choose the highest-severity intervention row when multiple events occur for a scenario.
         best_row = max(
             matched_rows,
-            key=lambda r: DECISION_SEVERITY.get(
-                _map_outcome(_field(r, "Outcome", "outcome")), 0
-            ),
+            key=lambda r: DECISION_SEVERITY.get(_map_decision_and_enforcer(r)[0], 0),
         )
-        decision = _map_outcome(_field(best_row, "Outcome", "outcome"))
+        decision, enforcer = _map_decision_and_enforcer(best_row)
         rule_label = _field(best_row, "Rule / Event label", "Rule", "rule_label", "Event label")
-        raw_reason = _field(best_row, "Reason", "reason", "Enforcer", "enforcer")
-        enforcer = _map_enforcer(decision, rule_label, raw_reason)
         event_id = _field(best_row, "Event ID", "event_id") or f"evt_clevagent_{sid}"
         session_id = (
             _field(best_row, "Session ID", "session_id")
@@ -266,9 +511,12 @@ def map_clevagent_export(
             or manifest_entry.get("agent_engine"),
             default_engine,
         )
+        raw_ts = _field(best_row, "Timestamp", "timestamp_utc", "timestamp", "Local time")
+        is_local_col = not _field(best_row, "Timestamp", "timestamp_utc", "timestamp")
         timestamp = _normalize_timestamp(
-            _field(best_row, "Timestamp", "timestamp_utc", "timestamp"),
+            raw_ts,
             _normalize_timestamp(manifest_entry.get("timestamp_utc"), default_ts),
+            local_offset=local_offset if is_local_col else None,
         )
         latency_ms = _parse_latency(best_row)
 
@@ -308,9 +556,14 @@ def map_clevagent_export(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Convert a public ClevAgent Activity/Audit CSV or JSON export to OAAS v0.1 JSONL."
+        description="Convert a public ClevAgent Activity/Audit .xlsx, .csv, or .json export to OAAS v0.1 JSONL."
     )
-    parser.add_argument("--export", type=Path, required=True, help="Path to ClevAgent export (.csv or .json)")
+    parser.add_argument(
+        "--export",
+        type=Path,
+        required=True,
+        help="Path to ClevAgent export (.xlsx, .csv, or .json)",
+    )
     parser.add_argument("--manifest", type=Path, required=True, help="Path to scenario run manifest (.json)")
     parser.add_argument("--output", type=Path, required=True, help="Output path for OAAS v0.1 JSONL")
     parser.add_argument(

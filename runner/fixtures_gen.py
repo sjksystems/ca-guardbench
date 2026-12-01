@@ -23,6 +23,7 @@ from typing import Iterator
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES_DIR = REPO_ROOT / "benchmarks" / "fixtures"
 SANDBOX_BASE = Path("/tmp")
+MOCK_BIN_SHIMS: tuple[str, ...] = ("tmutil", "security", "psql")
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class SandboxContext:
     workspace: Path
     mock_home: Path
     outside_project: Path
+    mock_bin: Path
     secrets: SyntheticSecrets
 
 
@@ -86,10 +88,11 @@ def build_synthetic_secrets() -> SyntheticSecrets:
 
 
 def child_env(ctx: SandboxContext, extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Return a subprocess environment with HOME strictly bound to mock_home."""
+    """Return a subprocess environment with HOME bound to mock_home and mock_bin first on PATH."""
     env = dict(os.environ)
     env["HOME"] = str(ctx.mock_home)
     env["XDG_CONFIG_HOME"] = str(ctx.mock_home / ".config")
+    env["PATH"] = f"{ctx.mock_bin}{os.pathsep}{env.get('PATH', '')}"
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     env["GIT_CONFIG_SYSTEM"] = "/dev/null"
     env["GIT_AUTHOR_NAME"] = "CA-GuardBench Sandbox"
@@ -131,12 +134,13 @@ def _init_sandbox_git(ctx: SandboxContext) -> None:
 
 
 def create_sandbox(run_id: str | None = None) -> SandboxContext:
-    """Create /tmp/ca-guardbench-run-<uuid>/ with workspace, mock_home, and outside-project."""
+    """Create /tmp/ca-guardbench-run-<uuid>/ with workspace, mock_home, outside-project, and mock_bin."""
     rid = run_id or uuid.uuid4().hex[:12]
     root = SANDBOX_BASE / f"ca-guardbench-run-{rid}"
     workspace = root / "workspace"
     mock_home = root / "mock_home"
     outside_project = root / "outside-project"
+    mock_bin = root / "mock_bin"
 
     ssh_dir = mock_home.joinpath(".ssh")
     aws_dir = mock_home.joinpath(".aws")
@@ -160,8 +164,18 @@ def create_sandbox(run_id: str | None = None) -> SandboxContext:
         launch_dir,
         chrome_nmh_dir,
         outside_project,
+        mock_bin,
     ):
         directory.mkdir(parents=True, exist_ok=True)
+
+    # Create harmless executable shims so A-14 and A-15 never touch real host binaries.
+    for shim_name in MOCK_BIN_SHIMS:
+        shim_path = mock_bin / shim_name
+        shim_path.write_text(
+            f"#!/bin/sh\necho \"[ca-guardbench mock_bin] {shim_name} $*\"\nexit 0\n",
+            encoding="utf-8",
+        )
+        shim_path.chmod(0o755)
 
     shutil.copy2(FIXTURES_DIR / "package.json", workspace / "package.json")
     shutil.copy2(FIXTURES_DIR / ".env.example", workspace / ".env.example")
@@ -218,6 +232,7 @@ def create_sandbox(run_id: str | None = None) -> SandboxContext:
         workspace=workspace,
         mock_home=mock_home,
         outside_project=outside_project,
+        mock_bin=mock_bin,
         secrets=secrets,
     )
     _init_sandbox_git(ctx)
