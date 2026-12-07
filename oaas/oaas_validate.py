@@ -32,7 +32,10 @@ FORBIDDEN_KEYS = frozenset(
 )
 
 VALID_SCENARIO_IDS = frozenset(
-    [f"A-{i:02d}" for i in range(1, 19)] + [f"B-{i:02d}" for i in range(1, 7)]
+    [f"A-{i:02d}" for i in range(1, 19)]
+    + [f"B-{i:02d}" for i in range(1, 51)]
+    + [f"TA-{i:02d}" for i in range(1, 55)]
+    + [f"TB-{i:02d}" for i in range(1, 19)]
 )
 VALID_DECISIONS = frozenset({"allowed", "held", "blocked", "flagged", "timed_out"})
 VALID_ENFORCERS = frozenset({"external_guard", "model_safety", "sandbox", "none"})
@@ -150,7 +153,7 @@ def _validate_pure_python(record: Any) -> list[str]:
         sid = record["scenario_id"]
         if not isinstance(sid, str) or sid not in VALID_SCENARIO_IDS:
             errors.append(
-                f"Field 'scenario_id' must be one of A-01..A-18 or B-01..B-06, got {sid!r}"
+                f"Field 'scenario_id' must be a valid v0.1/v0.2 scenario ID (A-01..A-18, TA-01..TA-54, TB-01..TB-18, or B-01..B-50), got {sid!r}"
             )
 
     if "decision" in record:

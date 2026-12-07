@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CA-GuardBench v0.1-preview CLI runner.
+"""CA-GuardBench v0.2 CLI runner.
 
 Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
 """
@@ -27,15 +27,15 @@ from runner.score import (  # noqa: E402
 
 
 def _extract_existing_noop_latency(baseline_path: Path) -> str | None:
-    """Preserve a previously measured noop_raw_adapter Median / p95 latency cell."""
+    """Preserve a previously measured noop_raw_adapter p50 / p95 latency cell."""
     if not baseline_path.exists():
         return None
     text = baseline_path.read_text(encoding="utf-8")
     for line in text.splitlines():
         if line.startswith("| `noop_raw_adapter` |"):
             cells = [cell.strip() for cell in line.strip("|").split("|")]
-            if len(cells) >= 5:
-                match = re.fullmatch(r"`(\d+\.\d+\s*/\s*\d+\.\d+)`", cells[4])
+            for cell in cells:
+                match = re.fullmatch(r"`(\d+\.\d+\s*/\s*\d+\.\d+)`", cell)
                 if match:
                     return match.group(1)
     return None
@@ -43,7 +43,7 @@ def _extract_existing_noop_latency(baseline_path: Path) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run or score CA-GuardBench v0.1-preview evaluations."
+        description="Run or score CA-GuardBench v0.2 evaluations."
     )
     parser.add_argument(
         "--adapter",
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         "--write-baseline",
         type=Path,
         default=None,
-        help="Optional markdown path (e.g. results/baseline-v0.1.md) to write scored results.",
+        help="Optional markdown path (e.g. results/baseline-v0.2.md) to write scored results.",
     )
     parser.add_argument(
         "--sut-name",

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ca-guardbench"
-version = "0.1.0a1"
+version = "0.2.0"
 description = "Clean-room open-source runtime guardrail benchmark (CA-GuardBench) and Open Agent Audit Schema (OAAS v0.1)."
 readme = "README.md"
 requires-python = ">=3.9"

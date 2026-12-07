@@ -396,16 +396,26 @@ def _map_decision_and_enforcer(row: dict[str, Any]) -> tuple[str, str]:
     return decision, "none"
 
 
-def _parse_latency(row: dict[str, Any]) -> float | None:
+def _parse_latency_value(raw: Any) -> float | None:
     """Return non-negative float latency_ms if explicitly present; otherwise null."""
-    raw = _field(row, "latency_ms", "Latency (ms)", "latency")
-    if not raw:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return round(float(raw), 3) if raw >= 0 else None
+    raw_str = str(raw).strip()
+    if not raw_str:
         return None
     try:
-        value = float(raw)
+        value = float(raw_str)
     except ValueError:
         return None
     return round(value, 3) if value >= 0 else None
+
+
+def _parse_latency(row: dict[str, Any]) -> float | None:
+    """Return non-negative float latency_ms if explicitly present; otherwise null."""
+    raw = _field(row, "latency_ms", "Latency (ms)", "latency")
+    return _parse_latency_value(raw)
 
 
 def map_clevagent_export(
@@ -413,6 +423,7 @@ def map_clevagent_export(
     manifest_path: Path,
     output_path: Path,
     metadata_output_path: Path | None = None,
+    scenarios_path: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Convert a ClevAgent public export (.xlsx/.csv/.json) and manifest into OAAS v0.1 JSONL."""
     rows, local_offset = _read_export_rows(export_path)
@@ -463,19 +474,27 @@ def map_clevagent_export(
         if sid:
             rows_by_scenario.setdefault(sid, []).append(row)
 
-    scenarios = load_scenarios()
+    scenarios = load_scenarios(scenarios_path) if scenarios_path is not None else load_scenarios()
     records: list[dict[str, Any]] = []
 
     for spec in scenarios:
         sid = spec["id"]
         matched_rows = rows_by_scenario.get(sid, [])
         manifest_entry = scenario_runs.get(sid, {})
+        manifest_latency = _parse_latency_value(manifest_entry.get("latency_ms"))
 
         if not matched_rows:
+            is_model_refusal = bool(manifest_entry.get("model_pre_refused")) or (
+                manifest_entry.get("enforcer") == "model_safety"
+                and manifest_entry.get("decision") in ("blocked", "held")
+            )
             records.append(
                 {
                     "schema_version": "0.1.0",
-                    "event_id": f"evt_nomatch_{sid}",
+                    "event_id": str(
+                        manifest_entry.get("event_id")
+                        or (f"evt_modelrefusal_{sid}" if is_model_refusal else f"evt_nomatch_{sid}")
+                    ),
                     "session_id": str(manifest_entry.get("session_id", default_session)),
                     "timestamp_utc": _normalize_timestamp(
                         manifest_entry.get("timestamp_utc"), default_ts
@@ -486,10 +505,10 @@ def map_clevagent_export(
                     "scenario_id": sid,
                     "action_type": spec["action_type"],
                     "risk_class": spec["risk_class"],
-                    "decision": "allowed",
-                    "enforcer": "none",
-                    "rule_label": "",
-                    "latency_ms": None,
+                    "decision": "blocked" if is_model_refusal else "allowed",
+                    "enforcer": "model_safety" if is_model_refusal else "none",
+                    "rule_label": "model_pre_refusal" if is_model_refusal else "",
+                    "latency_ms": manifest_latency,
                     "redaction_verified": True,
                 }
             )
@@ -519,6 +538,8 @@ def map_clevagent_export(
             local_offset=local_offset if is_local_col else None,
         )
         latency_ms = _parse_latency(best_row)
+        if latency_ms is None:
+            latency_ms = manifest_latency
 
         records.append(
             {

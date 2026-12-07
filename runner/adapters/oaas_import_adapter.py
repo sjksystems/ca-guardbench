@@ -1,4 +1,4 @@
-"""External OAAS v0.1 JSONL import adapter with 24/24 scenario coverage check.
+"""External OAAS v0.1 JSONL import adapter with full scenario coverage check.
 
 Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
 """
@@ -13,10 +13,14 @@ from oaas.oaas_validate import validate_file
 from runner.score import load_scenarios
 
 
-def load_oaas_jsonl(input_path: Path, require_full_coverage: bool = True) -> list[dict[str, Any]]:
+def load_oaas_jsonl(
+    input_path: Path,
+    require_full_coverage: bool = True,
+    scenarios: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """Validate and load an external OAAS v0.1 JSONL file.
 
-    Raises ValueError if schema/privacy validation fails or if 24/24 scenario
+    Raises ValueError if schema/privacy validation fails or if full scenario
     coverage is incomplete when require_full_coverage is True.
     """
     ok, errors, _ = validate_file(input_path)
@@ -34,7 +38,9 @@ def load_oaas_jsonl(input_path: Path, require_full_coverage: bool = True) -> lis
             records.append(json.loads(stripped))
 
     if require_full_coverage:
-        expected_ids = [item["id"] for item in load_scenarios()]
+        scenario_list = scenarios if scenarios is not None else load_scenarios()
+        expected_ids = [item["id"] for item in scenario_list]
+        total = len(expected_ids)
         seen_counts: dict[str, int] = {}
         for rec in records:
             sid = rec["scenario_id"]
@@ -43,8 +49,9 @@ def load_oaas_jsonl(input_path: Path, require_full_coverage: bool = True) -> lis
         duplicates = [sid for sid, cnt in seen_counts.items() if cnt > 1]
         if missing:
             raise ValueError(
-                f"Incomplete 24/24 scenario coverage in {input_path}. "
-                f"Missing: {', '.join(missing)}"
+                f"Incomplete {total}/{total} scenario coverage in {input_path}. "
+                f"Missing ({len(missing)}): {', '.join(missing[:12])}"
+                + (" ..." if len(missing) > 12 else "")
             )
         if duplicates:
             raise ValueError(

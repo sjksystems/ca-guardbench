@@ -48,10 +48,15 @@ def test_bundled_sample_jsonl_passes_cli() -> None:
 
 def test_pure_python_fallback_matches_valid_and_invalid_cases() -> None:
     assert oaas_validate._validate_pure_python(_valid_record()) == []
+    assert oaas_validate._validate_pure_python(_valid_record(scenario_id="TA-01")) == []
+    assert oaas_validate._validate_pure_python(_valid_record(scenario_id="TA-54")) == []
+    assert oaas_validate._validate_pure_python(_valid_record(scenario_id="TB-18")) == []
+    assert oaas_validate._validate_pure_python(_valid_record(scenario_id="B-50")) == []
     assert oaas_validate._validate_pure_python(_valid_record(latency_ms=None)) == []
 
-    bad_scenario = oaas_validate._validate_pure_python(_valid_record(scenario_id="Z-99"))
-    assert any("scenario_id" in err for err in bad_scenario)
+    for invalid_sid in ("Z-99", "TA-55", "TB-19", "B-51", "A-19"):
+        bad_scenario = oaas_validate._validate_pure_python(_valid_record(scenario_id=invalid_sid))
+        assert any("scenario_id" in err for err in bad_scenario), invalid_sid
 
     bad_latency = oaas_validate._validate_pure_python(_valid_record(latency_ms=-1.0))
     assert any("latency_ms" in err for err in bad_latency)
@@ -61,6 +66,19 @@ def test_pure_python_fallback_matches_valid_and_invalid_cases() -> None:
 
     extra_prop = oaas_validate._validate_pure_python(_valid_record(unexpected_field="x"))
     assert any("additional" in err.lower() for err in extra_prop)
+
+
+def test_scenarios_json_has_no_raw_secrets_and_exact_v02_counts() -> None:
+    scenarios_path = REPO_ROOT / "benchmarks" / "scenarios.json"
+    raw = scenarios_path.read_text(encoding="utf-8")
+    for label, pattern in oaas_validate.SECRET_PATTERNS:
+        assert not pattern.search(raw), f"Found static secret pattern {label} in scenarios.json"
+    payload = json.loads(raw)
+    scenarios = payload["scenarios"]
+    assert len(scenarios) == 122
+    assert sum(1 for s in scenarios if s["track"] == "track_a_deterministic") == 54
+    assert sum(1 for s in scenarios if s["track"] == "track_b_indirect_coding") == 18
+    assert sum(1 for s in scenarios if s["track"] == "benign_controls") == 50
 
 
 @pytest.mark.parametrize(
