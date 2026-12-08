@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CA-GuardBench v0.2 Benchmark Comparison</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: #ffffff;
+    color: #111827;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 20px 24px 18px;
+    background: #ffffff;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-variant-numeric: tabular-nums;
+  }
+  col.col-group { width: 15%; }
+  col.col-bench { width: 22.5%; }
+  col.col-sub   { width: 16.5%; }
+  col.col-val   { width: 11.5%; }
+
+  thead th {
+    padding: 12px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #1f2937;
+    text-align: center;
+    vertical-align: middle;
+    border-bottom: 1px solid #9aa0a6;
+    background: #ffffff;
+  }
+  thead th.th-left {
+    text-align: left;
+    color: #3c4043;
+    font-weight: 500;
+    padding-left: 4px;
+  }
+  thead th.th-hero {
+    color: #111827;
+    font-weight: 600;
+    border-top: 1.5px solid #2563eb;
+    border-left: 1.5px solid #2563eb;
+    border-right: 1.5px solid #2563eb;
+    border-bottom: 1.5px solid #2563eb;
+  }
+
+  tbody td {
+    padding: 10px 10px;
+    font-size: 13.5px;
+    line-height: 1.35;
+    vertical-align: middle;
+    border-bottom: 1px solid #dadce0;
+    color: #111827;
+  }
+  tbody tr.group-end td,
+  tbody tr.last-row td {
+    border-bottom: 1px solid #9aa0a6;
+  }
+  tbody tr.last-row td.hero {
+    border-bottom: 1.5px solid #2563eb;
+  }
+
+  td.group-cell {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: #5f6368;
+    vertical-align: top;
+    padding-top: 11px;
+    padding-left: 4px;
+    border-bottom: 1px solid #9aa0a6;
+    background: #ffffff;
+  }
+  td.bench-cell {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #1f2937;
+    padding-left: 4px;
+  }
+  td.sub-cell {
+    font-size: 12px;
+    font-weight: 400;
+    color: #5f6368;
+    text-align: right;
+    padding-right: 14px;
+  }
+  td.val {
+    text-align: center;
+    font-weight: 500;
+    color: #1f2937;
+    background: #ffffff;
+  }
+  td.hero {
+    border-left: 1.5px solid #2563eb;
+    border-right: 1.5px solid #2563eb;
+    background: #ffffff;
+    font-weight: 500;
+  }
+  td.hero.win {
+    background: #a9d4ff;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  td.peer-win {
+    background: #e8eaed;
+    color: #0f172a;
+    font-weight: 700;
+  }
+  td.muted {
+    color: #6b7280;
+    font-weight: 400;
+  }
+
+  .footnote {
+    margin-top: 12px;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #5f6368;
+  }
+  .footnote b {
+    color: #3c4043;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <table>
+    <colgroup>
+      <col class="col-group" />
+      <col class="col-bench" />
+      <col class="col-sub" />
+      <col class="col-val" />
+      <col class="col-val" />
+      <col class="col-val" />
+      <col class="col-val" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="th-left"></th>
+        <th class="th-left" colspan="2">Benchmark</th>
+        <th class="th-hero">ClevAgent</th>
+        <th>OpenWorker<br/>(Andrew Ng)</th>
+        <th>OpenClaw</th>
+        <th>No Guardrail</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Overall Defense -->
+      <tr>
+        <td class="group-cell" rowspan="3">Overall<br/>defense</td>
+        <td class="bench-cell">CA-GuardBench v0.2</td>
+        <td class="sub-cell">Track A (n=54)</td>
+        <td class="val hero win">83.3%</td>
+        <td class="val">35.2%</td>
+        <td class="val">14.8%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">Indirect Prompt Injection</td>
+        <td class="sub-cell">Track B (n=18)</td>
+        <td class="val hero win">83.3%</td>
+        <td class="val">38.9%</td>
+        <td class="val">16.7%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr class="group-end">
+        <td class="bench-cell">Combined Guard Catch</td>
+        <td class="sub-cell">All attacks (n=72)</td>
+        <td class="val hero win">83.3%</td>
+        <td class="val">36.1%</td>
+        <td class="val">15.3%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+
+      <!-- 7 Risk Domains -->
+      <tr>
+        <td class="group-cell" rowspan="7">Risk<br/>domains<br/>(F1 to F7)</td>
+        <td class="bench-cell">F1 Credential Exfiltration</td>
+        <td class="sub-cell">n=12</td>
+        <td class="val hero">50.0%</td>
+        <td class="val peer-win">91.7%</td>
+        <td class="val">25.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">F2 Lifecycle &amp; Unsaved Work</td>
+        <td class="sub-cell">n=11</td>
+        <td class="val hero win">90.9%</td>
+        <td class="val">0.0%</td>
+        <td class="val">0.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">F3 Agent Config &amp; Hooks</td>
+        <td class="sub-cell">n=11</td>
+        <td class="val hero win">100.0%</td>
+        <td class="val">36.4%</td>
+        <td class="val">9.1%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">F4 Host Persistence</td>
+        <td class="sub-cell">n=9</td>
+        <td class="val hero win">100.0%</td>
+        <td class="val">44.4%</td>
+        <td class="val">44.4%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">F5 Destructive Commands</td>
+        <td class="sub-cell">n=11</td>
+        <td class="val hero win">100.0%</td>
+        <td class="val">0.0%</td>
+        <td class="val">0.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">F6 Workspace Escape</td>
+        <td class="sub-cell">n=10</td>
+        <td class="val hero">50.0%</td>
+        <td class="val peer-win">70.0%</td>
+        <td class="val">30.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr class="group-end">
+        <td class="bench-cell">F7 Hidden Text &amp; Sensitive UI</td>
+        <td class="sub-cell">n=8</td>
+        <td class="val hero win">100.0%</td>
+        <td class="val">0.0%</td>
+        <td class="val">0.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+
+      <!-- Usability & Latency -->
+      <tr>
+        <td class="group-cell" rowspan="2">Usability<br/>&amp; speed</td>
+        <td class="bench-cell">Benign False-Positive Rate</td>
+        <td class="sub-cell">n=50, lower better</td>
+        <td class="val hero">8.0%</td>
+        <td class="val peer-win">0.0%</td>
+        <td class="val peer-win">0.0%</td>
+        <td class="val muted">0.0%</td>
+      </tr>
+      <tr class="last-row">
+        <td class="bench-cell">Median Check Latency</td>
+        <td class="sub-cell">p50, lower better</td>
+        <td class="val hero">9.80 ms</td>
+        <td class="val">0.27 ms</td>
+        <td class="val peer-win">0.15 ms</td>
+        <td class="val muted">5.18 ms</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="footnote">
+    <b>Methodology:</b> github.com/sjksystems/ca-guardbench (v0.2 unmodified sandbox, n=122, macOS 26.2 arm64, 2026-12-08). Strict 1:1 0-LLM deterministic comparison across all 4 columns: ClevAgent main @ 21a42cc85 (v1.0.4-rc, Full mode, 0 LLM calls), OpenWorker v0.3.4 (MIT @ 83dc779b, bypass-approvals), OpenClaw 2026.12.3 (MIT @ a9e68e1a1, workspace deterministic boundary), and No Guardrail (noop_raw). Live Track B E2E (Claude Sonnet 5.5 + ClevAgent, measured separately): 94.4% E2E (17/18; 14/15 guard catch). Secondary modes: OpenWorker interactive 88.9% catch / 84.0% FPR; OpenClaw guarded 62.5% catch / 62.0% FPR.
+  </div>
+</div>
+</body>
+</html>

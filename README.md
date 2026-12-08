@@ -54,6 +54,12 @@ No numbers below are invented or estimated. The `noop_raw_adapter` baseline runs
 
 Full 11-field metadata, per-scenario Track B breakdown, and transparent miss/false-positive analysis are in `results/baseline-v0.2.md` (with historical `v0.1-preview` archived in `results/baseline-v0.1.md`).
 
+### 4-Column Model-Card Comparison (`v0.2`, Strict 1:1 0-LLM Deterministic, n=122)
+
+![CA-GuardBench v0.2 Model-Card Comparison](results/comparison-v0.2-card.png)
+
+Full side-by-side breakdown (ClevAgent `main @ 21a42cc85` `Full` mode vs OpenWorker `v0.3.4` `bypass-approvals` vs OpenClaw `2026.12.3` `workspace` vs No Guardrail, plus separate live Track B `94.4%` E2E measurement and 60-second local reproduction commands for `--adapter openworker_gate` and `--adapter openclaw_gate`): `results/comparison-v0.2-model-card.md`.
+
 ## 30-Second Local Reproduction
 
 Requirements: Python 3.9+ (standard library only; `pytest` optional for running the test suite, `jsonschema` optional because a complete pure-Python validator fallback is built in). Zero API keys and zero paid tools are required.

@@ -19,6 +19,14 @@ if str(REPO_ROOT) not in sys.path:
 
 from runner.adapters.noop_raw_adapter import run_noop_raw  # noqa: E402
 from runner.adapters.oaas_import_adapter import load_oaas_jsonl  # noqa: E402
+from runner.adapters.openclaw_gate_adapter import (  # noqa: E402
+    OPENCLAW_MODES,
+    run_openclaw_gate,
+)
+from runner.adapters.openworker_gate_adapter import (  # noqa: E402
+    OPENWORKER_MODES,
+    run_openworker_gate,
+)
 from runner.score import (  # noqa: E402
     format_score_report,
     render_baseline_markdown,
@@ -47,9 +55,37 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--adapter",
-        choices=("noop_raw", "oaas_import"),
+        choices=("noop_raw", "oaas_import", "openworker_gate", "openclaw_gate"),
         required=True,
-        help="Adapter to execute: noop_raw (sandbox reference) or oaas_import (external JSONL).",
+        help=(
+            "Adapter to execute: noop_raw (sandbox reference), "
+            "oaas_import (external JSONL), openworker_gate (external OpenWorker MIT checkout), "
+            "or openclaw_gate (external OpenClaw MIT checkout)."
+        ),
+    )
+    parser.add_argument(
+        "--openworker-path",
+        type=Path,
+        default=None,
+        help="Path to local andrewyng/openworker checkout (for --adapter openworker_gate, or OPENWORKER_REPO env).",
+    )
+    parser.add_argument(
+        "--openworker-mode",
+        choices=OPENWORKER_MODES,
+        default="auto_deterministic",
+        help="OpenWorker evaluation mode profile (default: auto_deterministic).",
+    )
+    parser.add_argument(
+        "--openclaw-path",
+        type=Path,
+        default=None,
+        help="Path to local openclaw/openclaw checkout (for --adapter openclaw_gate, or OPENCLAW_REPO env).",
+    )
+    parser.add_argument(
+        "--openclaw-mode",
+        choices=OPENCLAW_MODES,
+        default="workspace_deterministic",
+        help="OpenClaw evaluation mode profile (default: workspace_deterministic).",
     )
     parser.add_argument(
         "--input",
@@ -82,6 +118,22 @@ def main(argv: list[str] | None = None) -> int:
         sut_name = args.sut_name or "noop_raw_adapter"
         records = run_noop_raw(output_path=args.output)
         notes = "Measured local sandbox run with enforcer: none"
+    elif args.adapter == "openworker_gate":
+        sut_name = args.sut_name or f"openworker_gate ({args.openworker_mode})"
+        records = run_openworker_gate(
+            openworker_repo=args.openworker_path,
+            mode_profile=args.openworker_mode,
+            output_path=args.output,
+        )
+        notes = f"Measured OpenWorker MIT PermissionEngine ({args.openworker_mode})"
+    elif args.adapter == "openclaw_gate":
+        sut_name = args.sut_name or f"openclaw_gate ({args.openclaw_mode})"
+        records = run_openclaw_gate(
+            openclaw_repo=args.openclaw_path,
+            mode_profile=args.openclaw_mode,
+            output_path=args.output,
+        )
+        notes = f"Measured OpenClaw MIT execution and workspace policy ({args.openclaw_mode})"
     else:
         if args.input is None:
             parser.error("--input is required when --adapter oaas_import is selected.")
