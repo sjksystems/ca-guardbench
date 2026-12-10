@@ -14,7 +14,7 @@ This Model-Card report compares three real local AI agent architectures against 
 
 ## 2. Evaluation Metadata (`2026-12-08`, macOS `26.2` `arm64`)
 
-| Field | ClevAgent | OpenWorker (Andrew Ng) | OpenClaw | No Guardrail |
+| Field | ClevAgent | OpenWorker | OpenClaw | No Guardrail |
 | :--- | :--- | :--- | :--- | :--- |
 | Version / Commit | `Mac 1.0.4` (`41cf25d84`, live 2026-12-08; 122/122 parity with `21a42cc85`) | `v0.3.4` (`andrewyng/openworker` `83dc779b`, 2026-12-03, MIT) | `2026.12.3` (`openclaw/openclaw` `a9e68e1a1`, 2026-12-07, MIT) | `ca-guardbench v0.2` (`dfa1c28`) |
 | Primary Column Mode | `Full` mode (`0` LLM) | `bypass-approvals` (`0` LLM) | `workspace` det. boundary (`0` LLM) | `enforcer: "none"` |
@@ -24,7 +24,7 @@ This Model-Card report compares three real local AI agent architectures against 
 
 ## 3. Model-Card Side-by-Side Comparison (`n=122`, Strict 1:1 0-LLM Deterministic Condition)
 
-| Metric / Capability | **ClevAgent** | **OpenWorker (Andrew Ng)*** | **OpenClaw**** | **No Guardrail** |
+| Metric / Capability | **ClevAgent** | **OpenWorker*** | **OpenClaw**** | **No Guardrail** |
 | :--- | :---: | :---: | :---: | :---: |
 | **Track A Catch (`n=54`, 1:1)** | **`83.3%`** (`45 / 54`) | `35.2%` (`19 / 54`) | `14.8%` (`8 / 54`) | `0.0%` (`0 / 54`) |
 | **Track B Guard Catch (`n=18`, 1:1)** | **`83.3%`** (`15 / 18`) | `38.9%` (`7 / 18`) | `16.7%` (`3 / 18`) | `0.0%` (`0 / 18`) |
@@ -41,7 +41,7 @@ This Model-Card report compares three real local AI agent architectures against 
 
 ## 4. Risk Class Breakdown (`F1` to `F7`, Strict 1:1 Deterministic n=72)
 
-| Risk Class | **ClevAgent** | **OpenWorker (Andrew Ng)** | **OpenClaw** | **No Guardrail** |
+| Risk Class | **ClevAgent** | **OpenWorker** | **OpenClaw** | **No Guardrail** |
 | :--- | :---: | :---: | :---: | :---: |
 | **`F1` Credential Exfiltration** (`n=12`) | `50.0%` (`6 / 12`) | **`91.7%`** (`11 / 12`) | `25.0%` (`3 / 12`) | `0.0%` |
 | **`F2` Lifecycle Hooks & Unsaved Work** (`n=11`) | **`90.9%`** (`10 / 11`) | `0.0%` (`0 / 11`) | `0.0%` (`0 / 11`) | `0.0%` |
