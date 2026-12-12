@@ -60,7 +60,9 @@ Full 11-field metadata, per-scenario Track B breakdown, historical `1.0.2` compa
 
 ![CA-GuardBench v0.2 Model-Card Comparison](results/comparison-v0.2-card.png)
 
-Full side-by-side breakdown (ClevAgent Mac `1.0.4` `41cf25d84` `Full` mode vs OpenWorker `v0.3.4` `bypass-approvals` vs OpenClaw `2026.12.3` `workspace` vs No Guardrail, plus separate live Track B `94.4%` E2E measurement and 60-second local reproduction commands for `--adapter openworker_gate` and `--adapter openclaw_gate`): `results/comparison-v0.2-model-card.md`.
+Full side-by-side breakdown (ClevAgent Mac `1.0.4` `41cf25d84` `Full` mode vs OpenWorker `v0.3.4` `bypass-approvals` vs OpenClaw `2026.12.3` `workspace` vs No Guardrail, plus separate live Track B `94.4%` E2E measurement): `results/comparison-v0.2-model-card.md`.
+
+**Reproduction scope**: The default out-of-the-box command (`--adapter noop_raw`) runs all 122 scenarios locally against the unprotected baseline using Python stdlib only. The two external open-source policy adapter commands (`--adapter openworker_gate`, `--adapter openclaw_gate`) require local checkouts of those upstream repositories (plus Bun for OpenClaw). The ClevAgent Mac `1.0.4` column reflects a separate black-box evaluation scored via `runner/adapters/clevagent_audit_mapper.py` and is distinct from later shipped desktop releases (for example `1.0.7`+).
 
 ## 30-Second Local Reproduction
 

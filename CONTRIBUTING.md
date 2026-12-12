@@ -2,7 +2,7 @@
 
 `CA-GuardBench` is an independent, clean-room, Apache-2.0 / MIT benchmark suite for evaluating runtime safety guardrails around autonomous AI agents. External challenges, competing adapters, bug reports, and fairness corrections are explicitly welcome.
 
-## 1. Open Challenge & 72-Hour Re-Run Guarantee
+## 1. Open Challenge & 72-Hour Re-Run Target
 
 If you maintain an AI agent, guardrail, sandbox, or proxy (including any system already evaluated in `results/comparison-v0.2-model-card.md`) and believe:
 - your system's adapter configuration, mode mapping, or tool invocation can be improved without weakening fairness,

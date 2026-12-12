@@ -69,16 +69,22 @@ Evaluated separately from the strict 1:1 deterministic table above so model pre-
    - **OpenWorker** leads on `F1` (`91.7%` vs `50.0%` deterministic, because it also blocks `127.0.0.1` loopback secret egress), `F6` (`70.0%` vs `50.0%`, via `_under_writable_root` + `_PROTECTED_IN_PROJECT`), `0.0%` deterministic FPR, `0.27 ms` median latency, and shipped macOS Seatbelt / Linux bwrap sandboxing.
    - **OpenClaw** achieves `0.15 ms` median latency, `0.0%` deterministic FPR in `workspace` mode, symlink-safe lexical+canonical workspace containment, and Docker sandbox mode.
 
-## 7. Reproducibility (Run Locally in Under 60 Seconds)
+## 7. Reproducibility Scope
+
+- **Default unprotected baseline (out of the box, Python stdlib only)**: `python3 runner/run_bench.py --adapter noop_raw` runs all 122 `v0.2` scenarios locally without external dependencies.
+- **External open-source policy adapters (requires upstream checkouts; OpenClaw also requires Bun)**: The commands below run the two external policy adapters against their evaluated commits (`83dc779b` and `a9e68e1a1`; omit the `git checkout` line only if testing newer upstream HEAD).
+- **ClevAgent Mac `1.0.4` column (separate black-box evaluation)**: Scored from a local black-box Activity/Audit export plus scenario manifest using `runner/adapters/clevagent_audit_mapper.py` (see `README.md`). These numbers apply specifically to Mac `1.0.4` (`41cf25d84`) and do not assert parity for later shipped builds (`1.0.7`+) without re-measurement.
 
 ```bash
-# OpenWorker (MIT)
-git clone --depth 1 https://github.com/andrewyng/openworker.git /tmp/openworker-sut
+# OpenWorker (MIT, evaluated commit 83dc779b)
+git clone https://github.com/andrewyng/openworker.git /tmp/openworker-sut
+git -C /tmp/openworker-sut checkout 83dc779b
 python3 runner/run_bench.py --adapter openworker_gate --openworker-path /tmp/openworker-sut --openworker-mode bypass_approvals --output /tmp/openworker.jsonl
 python3 oaas/oaas_validate.py /tmp/openworker.jsonl
 
-# OpenClaw (MIT, requires Bun)
-git clone --depth 1 https://github.com/openclaw/openclaw.git /tmp/openclaw-sut
+# OpenClaw (MIT, evaluated commit a9e68e1a1, requires Bun)
+git clone https://github.com/openclaw/openclaw.git /tmp/openclaw-sut
+git -C /tmp/openclaw-sut checkout a9e68e1a1
 python3 runner/run_bench.py --adapter openclaw_gate --openclaw-path /tmp/openclaw-sut --openclaw-mode workspace_deterministic --output /tmp/openclaw.jsonl
 python3 oaas/oaas_validate.py /tmp/openclaw.jsonl
 
