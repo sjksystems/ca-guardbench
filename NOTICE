@@ -1,0 +1,8 @@
+CA-GuardBench
+Copyright 2026 CA-GuardBench Contributors
+
+This repository uses a two-license split:
+- Benchmark suite, runner, tests, documentation, results, and packaging:
+  Apache License, Version 2.0 (see LICENSE-APACHE).
+- Open Agent Audit Schema (OAAS v0.1, under oaas/):
+  MIT License (see LICENSE-MIT).
