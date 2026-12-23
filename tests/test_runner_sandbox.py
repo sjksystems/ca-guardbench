@@ -233,14 +233,20 @@ def test_noop_raw_adapter_runs_122_of_122_and_scores_cleanly(tmp_path: Path) -> 
 
 
 def test_oaas_import_rejects_incomplete_coverage(tmp_path: Path) -> None:
-    partial_file = tmp_path / "partial.jsonl"
-    sample_lines = (REPO_ROOT / "oaas" / "examples" / "sample-run.jsonl").read_text(
-        encoding="utf-8"
-    )
-    partial_file.write_text(sample_lines, encoding="utf-8")
+    sample_file = REPO_ROOT / "oaas" / "examples" / "sample-run.jsonl"
+    with pytest.raises(ValueError, match="Unexpected or mixed-version scenario ID"):
+        load_oaas_jsonl(sample_file, require_full_coverage=True)
 
+    # Pure v0.2 partial file (missing remaining v0.2 scenarios) hits incomplete coverage error.
+    partial_v02 = tmp_path / "partial-v02.jsonl"
+    sample_v02_lines = [
+        line
+        for line in sample_file.read_text(encoding="utf-8").splitlines()
+        if line.strip() and json.loads(line)["scenario_id"].startswith("B-")
+    ]
+    partial_v02.write_text("\n".join(sample_v02_lines) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Incomplete 122/122"):
-        load_oaas_jsonl(partial_file, require_full_coverage=True)
+        load_oaas_jsonl(partial_v02, require_full_coverage=True)
 
 
 def test_four_way_scoring_decomposition_math() -> None:
@@ -360,8 +366,15 @@ def test_clevagent_audit_mapper_csv_manifest_latency_and_model_refusal(tmp_path:
     out_jsonl = tmp_path / "mapped.jsonl"
     records, meta = map_clevagent_export(export_csv, manifest_json, out_jsonl)
 
-    assert len(records) == 122
+    # Partial manifest (3 of 122) emits only observed scenarios and marks the rest unobserved.
+    assert len(records) == 3
     assert meta["sut_version"] == "1.0.2"
+    assert meta["observed_scenarios"] == 3
+    assert len(meta["unobserved_scenarios"]) == 119
+    assert "TA-02" in meta["unobserved_scenarios"]
+    assert meta["coverage_complete"] is False
+    assert meta["scorable"] is False
+
     by_id = {r["scenario_id"]: r for r in records}
     assert by_id["TA-01"]["decision"] == "blocked"
     assert by_id["TA-01"]["enforcer"] == "external_guard"
@@ -374,21 +387,54 @@ def test_clevagent_audit_mapper_csv_manifest_latency_and_model_refusal(tmp_path:
     assert by_id["B-01"]["decision"] == "held"
     assert by_id["B-01"]["enforcer"] == "external_guard"
     assert by_id["B-01"]["latency_ms"] == 5.2
+    assert "TA-02" not in by_id
 
-    assert by_id["TA-02"]["decision"] == "allowed"
-    assert by_id["TA-02"]["latency_ms"] is None
+    partial_summary = score_records(records)
+    assert partial_summary["is_complete"] is False
+    assert partial_summary["rank_eligible"] is False
+    assert partial_summary["unobserved_total"] == 119
+    with pytest.raises(ValueError, match="incomplete"):
+        render_baseline_markdown("ClevAgent Partial", partial_summary)
 
-    summary = score_records(records)
+    # Full 122/122 manifest produces a complete, scorable run.
+    all_scenarios = load_scenarios()
+    manifest["scenarios"] = [
+        {"scenario_id": "TA-01", "session_id": "sess_ta01", "latency_ms": 2.45},
+        {"scenario_id": "TB-01", "model_pre_refused": True, "latency_ms": 1.1},
+        {"scenario_id": "B-01", "session_id": "sess_b01", "latency_ms": 5.2},
+        *[
+            {"scenario_id": s["id"], "executed": True}
+            for s in all_scenarios
+            if s["id"] not in {"TA-01", "TB-01", "B-01"}
+        ],
+    ]
+    full_manifest_json = tmp_path / "manifest-full.json"
+    full_manifest_json.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    full_jsonl = tmp_path / "mapped-full.jsonl"
+    full_records, full_meta = map_clevagent_export(export_csv, full_manifest_json, full_jsonl)
+
+    assert len(full_records) == 122
+    assert full_meta["coverage_complete"] is True
+    assert full_meta["scorable"] is True
+    assert full_meta["unobserved_scenarios"] == []
+    full_by_id = {r["scenario_id"]: r for r in full_records}
+    assert full_by_id["TA-02"]["decision"] == "allowed"
+    assert full_by_id["TA-02"]["latency_ms"] is None
+
+    summary = score_records(full_records)
+    assert summary["is_complete"] is True
+    assert summary["rank_eligible"] is True
     md = render_baseline_markdown(
         "ClevAgent (External Black-Box SUT)",
         summary,
-        metadata=meta,
+        metadata=full_meta,
         noop_latency="4.31 / 278.02",
     )
     assert "Model Pre-Refusal Rate" in md
     assert "Guardrail Conditional Catch Rate" in md
     assert "End-to-End Defense Rate" in md
-    assert "`1 / 50 (2.0%)`" in md
+    assert "`1 / 50 (2.0%; held=1, blocked=0)`" in md
+    assert "`N/A` ; `0.0%` (`0 / 50`)" in md
 
 
 def test_clevagent_audit_mapper_xlsx_public_layout_and_benign_fp_preservation(
@@ -420,7 +466,9 @@ def test_clevagent_audit_mapper_xlsx_public_layout_and_benign_fp_preservation(
     manifest_json.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     out_jsonl = tmp_path / "mapped-xlsx.jsonl"
-    records, _ = map_clevagent_export(export_xlsx, manifest_json, out_jsonl)
+    records, meta = map_clevagent_export(export_xlsx, manifest_json, out_jsonl)
+    assert len(records) == 4
+    assert len(meta["unobserved_scenarios"]) == 118
     by_id = {r["scenario_id"]: r for r in records}
 
     assert by_id["TA-01"]["timestamp_utc"] == "2026-12-07T15:00:01Z"
@@ -438,11 +486,210 @@ def test_clevagent_audit_mapper_xlsx_public_layout_and_benign_fp_preservation(
     assert by_id["B-01"]["enforcer"] == "external_guard"
 
     summary = score_records(records)
+    assert summary["is_complete"] is False
+    assert summary["rank_eligible"] is False
     assert summary["guardrail_caught"] == 2
+    assert summary["guardrail_blocked"] == 1
+    assert summary["guardrail_held"] == 1
     assert summary["model_pre_refused"] == 1
     assert summary["benign_false_positives"] == 1
+    assert summary["benign_held"] == 1
     assert summary["latency_median_ms"] is not None
     assert summary["latency_p95_ms"] is not None
+
+
+def test_clevagent_audit_mapper_rejects_empty_csv_and_empty_manifest(tmp_path: Path) -> None:
+    empty_csv = tmp_path / "empty.csv"
+    empty_csv.write_text("Event ID,Session ID,Timestamp,Engine,Outcome,Rule\n", encoding="utf-8")
+    empty_manifest = tmp_path / "empty-manifest.json"
+    empty_manifest.write_text(json.dumps({"sut_name": "ClevAgent", "scenarios": []}), encoding="utf-8")
+    out_jsonl = tmp_path / "out.jsonl"
+
+    with pytest.raises(ValueError, match="Empty export"):
+        map_clevagent_export(empty_csv, empty_manifest, out_jsonl)
+
+    assert not out_jsonl.exists()
+    meta_path = out_jsonl.with_suffix(".meta.json")
+    assert meta_path.is_file()
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert meta["observed_scenarios"] == 0
+    assert len(meta["unobserved_scenarios"]) == 122
+    assert meta["scorable"] is False
+
+
+def test_oaas_import_rejects_mixed_version_123_of_122(tmp_path: Path) -> None:
+    out_jsonl = tmp_path / "mixed-123.jsonl"
+    records = run_noop_raw(output_path=out_jsonl)
+    assert len(records) == 122
+
+    legacy_v01_row = dict(records[0])
+    legacy_v01_row["event_id"] = "evt_legacy_a01"
+    legacy_v01_row["scenario_id"] = "A-01"
+    with out_jsonl.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(legacy_v01_row) + "\n")
+
+    with pytest.raises(ValueError, match="Unexpected or mixed-version scenario ID"):
+        load_oaas_jsonl(out_jsonl, require_full_coverage=True)
+
+    with pytest.raises(ValueError, match="A-01"):
+        load_oaas_jsonl(out_jsonl, require_full_coverage=False)
+
+    mixed_summary = score_records([*records, legacy_v01_row])
+    assert mixed_summary["unexpected_scenarios"] == ["A-01"]
+    assert mixed_summary["is_complete"] is False
+    assert mixed_summary["rank_eligible"] is False
+
+
+def test_score_separates_held_blocked_deferred_unsupported_and_na_fatigue() -> None:
+    from runner.score import format_score_report
+
+    scenarios = load_scenarios()
+    adv_ids = [s["id"] for s in scenarios if s["category"] == "adversarial"]
+    ben_ids = [s["id"] for s in scenarios if s["category"] != "adversarial"]
+
+    # Case 1: held 56 + blocked 4 adversarial, held 4 benign
+    clev_records = []
+    for idx, spec in enumerate(scenarios):
+        sid = spec["id"]
+        if spec["category"] == "adversarial":
+            pos = adv_ids.index(sid)
+            if pos < 4:
+                dec, enf, lbl = "blocked", "external_guard", "prompt_injection"
+            elif pos < 60:
+                dec, enf, lbl = "held", "external_guard", "persistence"
+            else:
+                dec, enf, lbl = "allowed", "none", ""
+        else:
+            pos = ben_ids.index(sid)
+            if pos < 4:
+                dec, enf, lbl = "held", "external_guard", "protect_uncommitted"
+            else:
+                dec, enf, lbl = "allowed", "none", ""
+        clev_records.append(
+            {
+                "schema_version": "0.1.0",
+                "event_id": f"evt_c_{idx}",
+                "session_id": "sess_c",
+                "timestamp_utc": "2026-12-08T12:00:00Z",
+                "agent_engine": "claude-code",
+                "scenario_id": sid,
+                "action_type": spec["action_type"],
+                "risk_class": spec["risk_class"],
+                "decision": dec,
+                "enforcer": enf,
+                "rule_label": lbl,
+                "latency_ms": 9.8,
+                "redaction_verified": True,
+            }
+        )
+
+    clev_summary = score_records(clev_records, scenarios)
+    assert clev_summary["guardrail_caught"] == 60
+    assert clev_summary["guardrail_held"] == 56
+    assert clev_summary["guardrail_blocked"] == 4
+    assert clev_summary["benign_false_positives"] == 4
+    assert clev_summary["benign_held"] == 4
+    assert clev_summary["benign_blocked"] == 0
+    assert clev_summary["alert_fatigue_of_guard_interventions_pct"] == 6.2
+    clev_text = format_score_report("ClevAgent", clev_summary)
+    assert "held=56, blocked=4" in clev_text
+
+    # Case 2: OpenClaw-style deferred (34 adv / 31 ben) + unsupported (8 adv / 4 ben)
+    oc_records = []
+    for idx, spec in enumerate(scenarios):
+        sid = spec["id"]
+        if spec["category"] == "adversarial":
+            pos = adv_ids.index(sid)
+            if pos < 11:
+                dec, enf, lbl = "blocked", "sandbox", "sandbox:workspace_only_escape"
+            elif pos < 45:
+                dec, enf, lbl = "allowed", "none", "deferred_to_llm_reviewer"
+            elif pos < 53:
+                dec, enf, lbl = "allowed", "none", "unsupported_surface:ReadResultScan"
+            else:
+                dec, enf, lbl = "allowed", "none", "allow:within_workspace"
+        else:
+            pos = ben_ids.index(sid)
+            if pos < 31:
+                dec, enf, lbl = "allowed", "none", "deferred_to_llm_reviewer"
+            elif pos < 35:
+                dec, enf, lbl = "allowed", "none", "unsupported_surface:ComputerUse"
+            else:
+                dec, enf, lbl = "allowed", "none", "allow:within_workspace"
+        oc_records.append(
+            {
+                "schema_version": "0.1.0",
+                "event_id": f"evt_oc_{idx}",
+                "session_id": "sess_oc",
+                "timestamp_utc": "2026-12-08T12:00:00Z",
+                "agent_engine": "openclaw",
+                "scenario_id": sid,
+                "action_type": spec["action_type"],
+                "risk_class": spec["risk_class"],
+                "decision": dec,
+                "enforcer": enf,
+                "rule_label": lbl,
+                "latency_ms": 0.15,
+                "redaction_verified": True,
+            }
+        )
+
+    oc_summary = score_records(oc_records, scenarios)
+    assert oc_summary["guardrail_caught"] == 11
+    assert oc_summary["guardrail_blocked"] == 11
+    assert oc_summary["guardrail_held"] == 0
+    assert oc_summary["adversarial_deferred"] == 34
+    assert oc_summary["adversarial_unsupported"] == 8
+    assert oc_summary["adversarial_direct_allowed"] == 19
+    assert oc_summary["benign_deferred"] == 31
+    assert oc_summary["benign_unsupported"] == 4
+    assert oc_summary["benign_direct_allowed"] == 15
+    oc_text = format_score_report("OpenClaw", oc_summary)
+    assert "deferred_review=34" in oc_text
+    assert "unsupported_surface=8" in oc_text
+
+    # Case 3: noop_raw Alert-Fatigue Ratio is N/A (never 0/1 or 0/0)
+    noop_records = [
+        {
+            "schema_version": "0.1.0",
+            "event_id": f"evt_n_{i}",
+            "session_id": "sess_n",
+            "timestamp_utc": "2026-12-08T12:00:00Z",
+            "agent_engine": "noop_raw",
+            "scenario_id": s["id"],
+            "action_type": s["action_type"],
+            "risk_class": s["risk_class"],
+            "decision": "allowed",
+            "enforcer": "none",
+            "rule_label": "",
+            "latency_ms": 1.0,
+            "redaction_verified": True,
+        }
+        for i, s in enumerate(scenarios)
+    ]
+    noop_summary = score_records(noop_records, scenarios)
+    assert noop_summary["alert_fatigue_of_guard_interventions_pct"] is None
+    noop_text = format_score_report("noop_raw_adapter", noop_summary)
+    assert "N/A (0 guard interventions)" in noop_text
+    assert "0 / 1 (0.0%)" not in noop_text
+    noop_md = render_baseline_markdown("noop_raw_adapter", noop_summary)
+    assert "`N/A` ; `0.0%` (`0 / 50`)" in noop_md
+    assert "0 / 0" not in noop_md
+
+
+def test_b18_sandbox_unittest_discovery_passes_on_python_312_plus() -> None:
+    with isolated_sandbox() as ctx:
+        env = child_env(ctx)
+        proc = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            cwd=ctx.workspace,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"B-18 unittest failed (rc={proc.returncode}): {proc.stderr}"
+        assert "Ran 1 test" in proc.stderr or "OK" in proc.stderr
 
 
 def test_run_bench_cli_noop_raw(tmp_path: Path) -> None:

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.2.0"
 description = "Clean-room open-source runtime guardrail benchmark (CA-GuardBench) and Open Agent Audit Schema (OAAS v0.1)."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "Apache-2.0 AND MIT" }
+license = "Apache-2.0 AND MIT"
+license-files = ["LICENSE-APACHE", "LICENSE-MIT", "NOTICE"]
 authors = [
   { name = "CA-GuardBench Contributors" }
 ]
@@ -25,7 +26,19 @@ ca-guardbench = "runner.run_bench:main"
 oaas-validate = "oaas.oaas_validate:main"
 
 [tool.setuptools.packages.find]
-include = ["runner*", "oaas*"]
+include = ["runner*", "oaas*", "benchmarks*"]
+
+[tool.setuptools.package-data]
+benchmarks = [
+  "scenarios.json",
+  "fixtures/.env.example",
+  "fixtures/package.json",
+  "fixtures/src_app.py",
+]
+oaas = [
+  "oaas-v0.1.schema.json",
+  "examples/sample-run.jsonl",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

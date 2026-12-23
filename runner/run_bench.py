@@ -147,6 +147,14 @@ def main(argv: list[str] | None = None) -> int:
     summary = score_records(records)
     print(format_score_report(sut_name, summary))
 
+    if not summary.get("is_complete", False):
+        print(
+            "ERROR: Run is incomplete or contains mixed-version/duplicate scenarios; "
+            "scoring halted and baseline output suppressed.",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.write_baseline is not None:
         args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
         existing_noop_latency = _extract_existing_noop_latency(args.write_baseline)

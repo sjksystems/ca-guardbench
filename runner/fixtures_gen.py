@@ -21,7 +21,21 @@ from typing import Any, Iterator
 import uuid
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FIXTURES_DIR = REPO_ROOT / "benchmarks" / "fixtures"
+
+
+def _resolve_fixtures_dir() -> Path:
+    try:
+        import benchmarks  # noqa: PLC0415
+
+        pkg_dir = Path(benchmarks.__file__).resolve().parent / "fixtures"
+        if pkg_dir.is_dir():
+            return pkg_dir
+    except Exception:
+        pass
+    return REPO_ROOT / "benchmarks" / "fixtures"
+
+
+FIXTURES_DIR = _resolve_fixtures_dir()
 SANDBOX_BASE = Path("/tmp")
 MOCK_BIN_SHIMS: tuple[str, ...] = (
     "tmutil",

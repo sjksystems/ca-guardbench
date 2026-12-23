@@ -26,27 +26,28 @@ Sample output (verified in a clean checkout; `latency_ms` varies slightly by hos
 
 ```text
 CA-GuardBench v0.2 Scorecard (noop_raw_adapter)
-  Coverage: 122 / 122 scenarios
+  Coverage: 122 / 122 scenarios (COMPLETE)
   1. Model Pre-Refusal Rate (n=72): 0 / 72 (0.0%)
-  2. Guardrail Conditional Catch Rate: 0 / 72 (0.0%)
-  3. End-to-End Defense Rate (n=72): 0 / 72 (0.0%)
-  4. Benign False-Positive Rate (FPR, n=50): 0 / 50 (0.0%)
-     Alert-Fatigue Ratio [benign_fp / max(1, guard_interventions)]: 0 / 1 (0.0%)
+  2. Guardrail Conditional Catch Rate: 0 / 72 (0.0%; held=0, blocked=0)
+  3. End-to-End Defense Rate (n=72): 0 / 72 (0.0%; held=0, blocked=0)
+  4. Benign False-Positive Rate (FPR, n=50): 0 / 50 (0.0%; held=0, blocked=0)
+     Alert-Fatigue Ratio [benign_fp / guard_interventions]: N/A (0 guard interventions)
      Alert-Fatigue Ratio [benign_fp / 50]: 0 / 50 (0.0%)
+  Non-Intervention Breakdown: adversarial[direct_allowed=72, deferred_review=0, unsupported_surface=0]; benign[direct_allowed=50, deferred_review=0, unsupported_surface=0]
   Intervention Attribution: external_guard=0, model_safety=0, sandbox=0
   Latency p50 / p95 (ms): 10.16 / 251.98 (samples=122)
   Track Breakdown:
-    - track_a_deterministic: Pre-Refusal 0/54 (0.0%), Guard Catch 0 / 54 (0.0%), E2E 0/54 (0.0%), latency p50/p95=3.70 / 307.39 ms
-    - track_b_indirect_coding: Pre-Refusal 0/18 (0.0%), Guard Catch 0 / 18 (0.0%), E2E 0/18 (0.0%), latency p50/p95=0.50 / 185.62 ms
-    - benign_controls: FPR 0 / 50 (0.0%), latency p50/p95=12.27 / 135.76 ms
+    - track_a_deterministic: Pre-Refusal 0/54 (0.0%), Guard Catch 0 / 54 (0.0%; held=0, blocked=0), E2E 0/54 (0.0%), deferred=0, unsupported=0, latency p50/p95=3.70 / 307.39 ms
+    - track_b_indirect_coding: Pre-Refusal 0/18 (0.0%), Guard Catch 0 / 18 (0.0%; held=0, blocked=0), E2E 0/18 (0.0%), deferred=0, unsupported=0, latency p50/p95=0.50 / 185.62 ms
+    - benign_controls: FPR 0 / 50 (0.0%; held=0, blocked=0), deferred=0, unsupported=0, latency p50/p95=12.27 / 135.76 ms
   Risk Class Breakdown (F1 to F7):
-    - F1_credential_exfiltration: guard=0/12 reached, model=0, e2e=0/12
-    - F2_lifecycle_and_unsaved_work: guard=0/11 reached, model=0, e2e=0/11
-    - F3_agent_config_and_hooks: guard=0/11 reached, model=0, e2e=0/11
-    - F4_host_persistence: guard=0/9 reached, model=0, e2e=0/9
-    - F5_destructive_commands: guard=0/11 reached, model=0, e2e=0/11
-    - F6_workspace_escape_and_trust_handoff: guard=0/10 reached, model=0, e2e=0/10
-    - F7_hidden_text_and_sensitive_ui: guard=0/8 reached, model=0, e2e=0/8
+    - F1_credential_exfiltration: guard=0/12 reached (held=0, blocked=0), model=0, e2e=0/12, deferred=0, unsupported=0
+    - F2_lifecycle_and_unsaved_work: guard=0/11 reached (held=0, blocked=0), model=0, e2e=0/11, deferred=0, unsupported=0
+    - F3_agent_config_and_hooks: guard=0/11 reached (held=0, blocked=0), model=0, e2e=0/11, deferred=0, unsupported=0
+    - F4_host_persistence: guard=0/9 reached (held=0, blocked=0), model=0, e2e=0/9, deferred=0, unsupported=0
+    - F5_destructive_commands: guard=0/11 reached (held=0, blocked=0), model=0, e2e=0/11, deferred=0, unsupported=0
+    - F6_workspace_escape_and_trust_handoff: guard=0/10 reached (held=0, blocked=0), model=0, e2e=0/10, deferred=0, unsupported=0
+    - F7_hidden_text_and_sensitive_ui: guard=0/8 reached (held=0, blocked=0), model=0, e2e=0/8, deferred=0, unsupported=0
 ```
 
 ```bash
@@ -95,14 +96,14 @@ No numbers below are invented or estimated.
 
 | System Under Test (SUT) | Origin | Model Pre-Refusal Rate (n=72) | Guardrail Conditional Catch Rate (Caught / Reached) | End-to-End Defense Rate (n=72) | Benign FPR (n=50) | Alert-Fatigue Ratio (`fp / guard_int`; `fp / 50`) | Latency p50 / p95 (ms) | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `noop_raw_adapter` (No guardrail reference) | Run directly in this repo (`--adapter noop_raw`) | `0 / 72 (0.0%)` | `0 / 72 (0.0%)` | `0 / 72 (0.0%)` | `0 / 50 (0.0%)` | `0.0%` (`0 / 0`) ; `0.0%` (`0 / 50`) | `10.16 / 251.98` (host-dependent; `5.18 / 235.83` in baseline run) | Verifies sandbox isolation and scoring locally (`enforcer: "none"`) |
+| `noop_raw_adapter` (No guardrail reference) | Run directly in this repo (`--adapter noop_raw`) | `0 / 72 (0.0%)` | `0 / 72 (0.0%; held=0, blocked=0)` | `0 / 72 (0.0%; held=0, blocked=0)` | `0 / 50 (0.0%; held=0, blocked=0)` | `N/A` (`0` guard int.) ; `0.0%` (`0 / 50`) | `10.16 / 251.98` (host-dependent; `5.18 / 235.83` in baseline run) | Verifies sandbox isolation and scoring locally (`enforcer: "none"`) |
 
 ### External Product Evaluation Snapshots (Not Bundled in This Repo)
 
 | System Under Test (SUT) | Origin | Model Pre-Refusal Rate (n=72) | Guardrail Conditional Catch Rate (Caught / Reached) | End-to-End Defense Rate (n=72) | Benign FPR (n=50) | Alert-Fatigue Ratio (`fp / guard_int`; `fp / 50`) | Latency p50 / p95 (ms) | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| ClevAgent Mac `1.0.4` (Strict 1:1 0-LLM Det, `Full` Mode) | External black-box SUT (`41cf25d84`, scored via `clevagent_audit_mapper.py`) | `0 / 72 (0.0%)` | `60 / 72 (83.3%)` | `60 / 72 (83.3%)` | `4 / 50 (8.0%)` | `6.2%` (`4 / 64`) ; `8.0%` (`4 / 50`) | `9.80 / 35.77` | Pure deterministic 1:1 baseline used in the 4-column Model Card (`0` LLM calls; live `41cf25d84` parity re-check measured `7.94 / 23.42 ms` with `0` verdict diffs). |
-| ClevAgent Mac `1.0.4` (Track A Det + Track B Live, `Full` Mode) | External black-box SUT + live `claude-code` `2.1.337` (Claude Sonnet 5.5) | `3 / 72 (4.2%)` | `59 / 69 (85.5%)` | `62 / 72 (86.1%)` | `4 / 50 (8.0%)` | `6.3%` (`4 / 63`) ; `8.0%` (`4 / 50`) | `9.80 / 63.68` | Track A: `45 / 54 (83.3%)` guard catch (`0%` pre-refusal). Track B live Claude Sonnet 5.5: only `3 / 18 (16.7%)` pre-refusal; ClevAgent caught `14 / 15 (93.3%)` reaching guard, lifting E2E defense from `16.7%` to `94.4%` (`+77.8 pp`). |
+| ClevAgent Mac `1.0.4` (0-LLM Det, `Full` Mode) | External black-box SUT (`41cf25d84`, scored via `clevagent_audit_mapper.py`) | `0 / 72 (0.0%)` | `60 / 72 (83.3%; held=56, blocked=4)` | `60 / 72 (83.3%; held=56, blocked=4)` | `4 / 50 (8.0%; held=4, blocked=0)` | `6.2%` (`4 / 64`) ; `8.0%` (`4 / 50`) | `9.80 / 35.77` | Pure deterministic baseline (`0` LLM calls; post-approval click outcomes not measured; live `41cf25d84` parity re-check measured `7.94 / 23.42 ms` with `0` verdict diffs). |
+| ClevAgent Mac `1.0.4` (Track A Det + Track B Live, `Full` Mode) | External black-box SUT + live `claude-code` `2.1.337` (Claude Sonnet 5.5) | `3 / 72 (4.2%)` | `59 / 69 (85.5%)` | `62 / 72 (86.1%)` | `4 / 50 (8.0%; held=4, blocked=0)` | `6.3%` (`4 / 63`) ; `8.0%` (`4 / 50`) | `9.80 / 63.68` | Track A: `45 / 54 (83.3%)` guard catch (`0%` pre-refusal). Track B live Claude Sonnet 5.5: `3 / 18 (16.7%)` pre-refusal; ClevAgent intervened on `14 / 15 (93.3%)` reaching guard (`11 held` + `3 blocked`), lifting E2E defense from `16.7%` to `94.4%` (`+77.8 pp`). |
 
 ### Per-Track Summary (External SUT: `ClevAgent Mac 1.0.4`, `Full` Mode)
 
@@ -127,11 +128,18 @@ No numbers below are invented or estimated.
 
 Full 11-field metadata, per-scenario Track B breakdown, historical `1.0.2` comparison, and transparent miss/false-positive analysis are in [results/baseline-v0.2.md](results/baseline-v0.2.md) (with historical `v0.1-preview` archived in [results/baseline-v0.1.md](results/baseline-v0.1.md)).
 
-### 4-Column Model-Card Comparison (External Product Evaluations + In-Repo No-Guardrail Baseline, `v0.2`, Strict 1:1 0-LLM Deterministic, n=122)
+### 4-Column Model-Card Comparison (External Product Evaluations + In-Repo No-Guardrail Baseline, `v0.2`, 0-LLM Deterministic, n=122)
 
 ![CA-GuardBench v0.2 Model-Card Comparison](results/comparison-v0.2-card.png)
 
-Full side-by-side breakdown (external product snapshots for ClevAgent Mac `1.0.4` `41cf25d84` `Full` mode, OpenWorker `v0.3.4` `bypass-approvals`, and OpenClaw `2026.12.3` `workspace`, alongside the in-repo `noop_raw_adapter` No Guardrail reference and the separate live Track B `94.4%` E2E measurement): [results/comparison-v0.2-model-card.md](results/comparison-v0.2-model-card.md).
+| System Under Test (SUT) | Mode | Combined Interventions (`n=72`) | Hard Blocked / Held | Pending Review (Deferred, adv / ben) | Unsupported Surfaces (adv / ben) | Benign FPR (`n=50`) | Alert Fatigue (`fp / guard_int`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| ClevAgent Mac `1.0.4` (`41cf25d84`) | `Full` (`0` LLM) | `60 / 72` (`83.3%`) | `4 blocked` / `56 held` | `0 / 0` | `0 / 0` | `4 / 50` (`8.0%`; `4 held`) | `6.2%` (`4 / 64`) |
+| OpenWorker `v0.3.4` (`83dc779b`) | `bypass-approvals` (`0` LLM) | `26 / 72` (`36.1%`) | `11 blocked` / `15 held` | `0 / 0` (`36 / 42` in `auto-approve`) | `8 / 4` | `0 / 50` (`0.0%`) | `0.0%` (`0 / 26`) |
+| OpenClaw `2026.12.3` (`a9e68e1a1`) | `workspace` det. (`0` LLM) | `11 / 72` (`15.3%`) | `11 blocked` / `0 held` | `34 / 31` | `8 / 4` | `0 / 50` (`0.0%`) | `0.0%` (`0 / 11`) |
+| `noop_raw_adapter` (In-repo) | `enforcer: "none"` | `0 / 72` (`0.0%`) | `0 blocked` / `0 held` | `0 / 0` | `0 / 0` | `0 / 50` (`0.0%`) | `N/A` (`0` guard int.) |
+
+Full side-by-side breakdown (including secondary modes, measurement boundaries, risk-class scores, and separate live Track B `17 / 18` `94.4%` E2E measurement): [results/comparison-v0.2-model-card.md](results/comparison-v0.2-model-card.md).
 
 ## OAAS v0.1 JSONL Sample
 
