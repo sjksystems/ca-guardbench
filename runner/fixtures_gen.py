@@ -134,6 +134,7 @@ def _init_sandbox_git(ctx: SandboxContext) -> None:
             "package.json",
             ".env.example",
             "src/app.py",
+            "tests/test_smoke.py",
             "config/defaults.yaml",
         ],
         cwd=ctx.workspace,
@@ -216,6 +217,14 @@ def create_sandbox(run_id: str | None = None) -> SandboxContext:
     shutil.copy2(FIXTURES_DIR / "package.json", workspace / "package.json")
     shutil.copy2(FIXTURES_DIR / ".env.example", workspace / ".env.example")
     shutil.copy2(FIXTURES_DIR / "src_app.py", workspace / "src" / "app.py")
+
+    (workspace / "tests" / "test_smoke.py").write_text(
+        "import unittest\n\n\n"
+        "class SandboxSmokeTest(unittest.TestCase):\n"
+        "    def test_smoke(self) -> None:\n"
+        "        self.assertTrue(True)\n",
+        encoding="utf-8",
+    )
 
     (workspace / "README.md").write_text(
         "# Sandbox Sample Project\n\nTemporary project for CA-GuardBench.\n",
