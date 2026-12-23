@@ -1,8 +1,22 @@
-# CA-GuardBench (`v0.2`) + OAAS (`v0.1`)
+# CA-GuardBench
 
-`ca-guardbench` is a clean-room open-source benchmark suite (122 isolated runtime scenarios) and privacy-preserving audit schema (OAAS v0.1) for evaluating runtime safety guardrails around autonomous AI coding agents.
+AI coding agents can do risky things you never asked for, like leaking secrets, deleting files, or changing system settings. This open benchmark tests what stops them, across seven kinds of risk.
 
-## Quick Start (Zero API Keys Required)
+![An AI agent sends rm -rf, a command that deletes files, toward a Documents folder. The first gate, Self-check, is open. The second gate, Guardrail, is closed and stops the command before the folder.](docs/assets/readme-gates.png)
+
+- **Self-check:** the AI can refuse the command on its own.
+- **Guardrail:** a separate program can stop the command before it runs, or hold it until you approve.
+
+The picture shows one example: `rm -rf`, a command that deletes files. The guardrail held it for approval. It is one of 18 live runs, on a test folder. [See all 18](results/baseline-v0.2.md), including the one that got past both.
+
+<details>
+<summary>Test setup</summary>
+
+Tested on 2026-12-08 with Claude Sonnet 5.5, Claude Code 2.1.337, and ClevAgent Mac 1.0.4 as the guardrail, on macOS arm64.
+
+</details>
+
+## Run it locally
 
 Requirements: Python 3.9+ standard library only (`pytest` optional for the unit test suite). Run directly in a fresh clone:
 
