@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dev dependencies
+        run: python3 -m pip install --upgrade pip pytest jsonschema
+      - name: Run test suite
+        run: pytest -v
+      - name: Run keyless OAAS sample validation
+        run: python3 oaas/oaas_validate.py oaas/examples/sample-run.jsonl
+      - name: Run keyless noop_raw benchmark sample
+        run: python3 runner/run_bench.py --adapter noop_raw
+      - name: Verify official Apache-2.0 license text and NOTICE
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib
+          p = pathlib.Path("LICENSE-APACHE")
+          data = p.read_bytes()
+          expected_len = 11358
+          expected_sha = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+          actual_sha = hashlib.sha256(data).hexdigest()
+          assert len(data) == expected_len, f"LICENSE-APACHE length {len(data)} != {expected_len}"
+          assert actual_sha == expected_sha, f"LICENSE-APACHE sha256 {actual_sha} != {expected_sha}"
+          notice = pathlib.Path("NOTICE")
+          assert notice.exists() and notice.stat().st_size > 0, "NOTICE file missing or empty"
+          print("OK: LICENSE-APACHE matches canonical Apache-2.0 text and NOTICE is present.")
+          PY
+      - name: Verify Markdown relative links and dash hygiene
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path(".")
+          md_files = [root / "README.md", *sorted((root / "docs").glob("*.md")), *sorted((root / "results").glob("*.md"))]
+          errors = []
+          for md in md_files:
+              text = md.read_text(encoding="utf-8")
+              for m in re.finditer(r'!?\[[^\]]*\]\(([^)]+)\)', text):
+                  target = m.group(1).strip()
+                  if target.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  rel_path = target.split("#", 1)[0]
+                  if not rel_path:
+                      continue
+                  resolved = (md.parent / rel_path).resolve()
+                  if not resolved.exists():
+                      errors.append(f"{md}: broken relative link -> {target}")
+          readme_text = (root / "README.md").read_text(encoding="utf-8")
+          for ch, name in (("\u2014", "em dash"), ("\u2013", "en dash")):
+              if ch in readme_text:
+                  errors.append(f"README.md: contains forbidden {name}")
+          if errors:
+              for e in errors:
+                  print("ERROR:", e)
+              raise SystemExit(1)
+          print(f"OK: verified relative links across {len(md_files)} markdown files.")
+          PY
