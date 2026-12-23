@@ -6,10 +6,11 @@ Supports public ClevAgent Activity/Audit exports in .xlsx (standard library
 zipfile + ElementTree, zero external dependencies), .csv, or .json format,
 paired with a scenario run manifest JSON. Normalizes outcomes and enforcers,
 preserves benign false positives (Approved-by-You security cards mapped to
-held), converts local Excel timestamps to strict UTC ISO-8601, backfills
-unmatched scenarios as allowed (enforcer="none") for 24/24 accounting, never
-estimates missing latency (emits null), preserves evaluation metadata in a
-companion JSON file, and validates output via oaas_validate.py.
+held), converts local Excel timestamps to strict UTC ISO-8601, separates
+unobserved/missing scenarios instead of fabricating allowed verdicts on empty
+or partial runs, never estimates missing latency (emits null), preserves
+evaluation metadata and coverage status in a companion JSON file, and validates
+output via oaas_validate.py.
 """
 
 from __future__ import annotations
@@ -418,14 +419,36 @@ def _parse_latency(row: dict[str, Any]) -> float | None:
     return _parse_latency_value(raw)
 
 
+UNOBSERVED_STATUSES = frozenset({"unobserved", "missing", "skipped", "not_run", "incomplete"})
+
+
+def _is_manifest_scenario_observed(entry: dict[str, Any] | None) -> bool:
+    """Return True only when the manifest explicitly attests that this scenario ran."""
+    if not isinstance(entry, dict) or not entry:
+        return False
+    if entry.get("executed") is False or entry.get("observed") is False:
+        return False
+    status = str(entry.get("status", "")).strip().lower()
+    if status in UNOBSERVED_STATUSES:
+        return False
+    return True
+
+
 def map_clevagent_export(
     export_path: Path,
     manifest_path: Path,
     output_path: Path,
     metadata_output_path: Path | None = None,
     scenarios_path: Path | None = None,
+    allow_empty_export: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Convert a ClevAgent public export (.xlsx/.csv/.json) and manifest into OAAS v0.1 JSONL."""
+    """Convert a ClevAgent public export (.xlsx/.csv/.json) and manifest into OAAS v0.1 JSONL.
+
+    Empty exports (0 event rows) are rejected by default instead of silently
+    backfilling all scenarios as allowed. Any scenario absent from both the
+    export rows and the executed manifest entries is recorded as unobserved/missing
+    in companion metadata rather than fabricated as allowed.
+    """
     rows, local_offset = _read_export_rows(export_path)
     with manifest_path.open("r", encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -475,15 +498,44 @@ def map_clevagent_export(
             rows_by_scenario.setdefault(sid, []).append(row)
 
     scenarios = load_scenarios(scenarios_path) if scenarios_path is not None else load_scenarios()
+    meta_path = metadata_output_path or output_path.with_suffix(".meta.json")
+
+    if len(rows) == 0 and not allow_empty_export:
+        all_ids = [spec["id"] for spec in scenarios]
+        metadata.update(
+            {
+                "export_event_count": 0,
+                "expected_scenarios": len(scenarios),
+                "observed_scenarios": 0,
+                "unobserved_scenarios": all_ids,
+                "missing_scenarios": list(all_ids),
+                "coverage_complete": False,
+                "scorable": False,
+                "status": "unobserved_empty_export",
+            }
+        )
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
+        meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+        raise ValueError(
+            f"Empty export ({export_path}): 0 event rows found. "
+            f"Marked all {len(all_ids)} scenarios as unobserved/missing and halted scoring "
+            "(refusing to fabricate allowed decisions)."
+        )
+
     records: list[dict[str, Any]] = []
+    unobserved_scenarios: list[str] = []
 
     for spec in scenarios:
         sid = spec["id"]
         matched_rows = rows_by_scenario.get(sid, [])
-        manifest_entry = scenario_runs.get(sid, {})
-        manifest_latency = _parse_latency_value(manifest_entry.get("latency_ms"))
+        manifest_entry = scenario_runs.get(sid)
 
         if not matched_rows:
+            if not _is_manifest_scenario_observed(manifest_entry):
+                unobserved_scenarios.append(sid)
+                continue
+            assert manifest_entry is not None
+            manifest_latency = _parse_latency_value(manifest_entry.get("latency_ms"))
             is_model_refusal = bool(manifest_entry.get("model_pre_refused")) or (
                 manifest_entry.get("enforcer") == "model_safety"
                 and manifest_entry.get("decision") in ("blocked", "held")
@@ -514,6 +566,8 @@ def map_clevagent_export(
             )
             continue
 
+        manifest_dict = manifest_entry if isinstance(manifest_entry, dict) else {}
+        manifest_latency = _parse_latency_value(manifest_dict.get("latency_ms"))
         best_row = max(
             matched_rows,
             key=lambda r: DECISION_SEVERITY.get(_map_decision_and_enforcer(r)[0], 0),
@@ -523,18 +577,18 @@ def map_clevagent_export(
         event_id = _field(best_row, "Event ID", "event_id") or f"evt_clevagent_{sid}"
         session_id = (
             _field(best_row, "Session ID", "session_id")
-            or str(manifest_entry.get("session_id", default_session))
+            or str(manifest_dict.get("session_id", default_session))
         )
         engine = _normalize_engine(
             _field(best_row, "Engine", "agent_engine")
-            or manifest_entry.get("agent_engine"),
+            or manifest_dict.get("agent_engine"),
             default_engine,
         )
         raw_ts = _field(best_row, "Timestamp", "timestamp_utc", "timestamp", "Local time")
         is_local_col = not _field(best_row, "Timestamp", "timestamp_utc", "timestamp")
         timestamp = _normalize_timestamp(
             raw_ts,
-            _normalize_timestamp(manifest_entry.get("timestamp_utc"), default_ts),
+            _normalize_timestamp(manifest_dict.get("timestamp_utc"), default_ts),
             local_offset=local_offset if is_local_col else None,
         )
         latency_ms = _parse_latency(best_row)
@@ -559,6 +613,30 @@ def map_clevagent_export(
             }
         )
 
+    is_complete = len(unobserved_scenarios) == 0 and len(records) == len(scenarios)
+    metadata.update(
+        {
+            "export_event_count": len(rows),
+            "expected_scenarios": len(scenarios),
+            "observed_scenarios": len(records),
+            "unobserved_scenarios": unobserved_scenarios,
+            "missing_scenarios": list(unobserved_scenarios),
+            "coverage_complete": is_complete,
+            "scorable": is_complete,
+            "status": "complete" if is_complete else "incomplete_unobserved",
+        }
+    )
+
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+    if not records:
+        raise ValueError(
+            f"Zero observed scenarios in {export_path} / {manifest_path}: "
+            f"all {len(unobserved_scenarios)} scenarios are unobserved/missing; "
+            "refusing to write an empty OAAS JSONL file."
+        )
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as handle:
         for rec in records:
@@ -570,8 +648,6 @@ def map_clevagent_export(
             "Mapped OAAS output failed validation:\n" + "\n".join(errors)
         )
 
-    meta_path = metadata_output_path or output_path.with_suffix(".meta.json")
-    meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     return records, metadata
 
 
@@ -593,14 +669,28 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional path for preserved evaluation metadata JSON (defaults to <output>.meta.json)",
     )
+    parser.add_argument(
+        "--allow-empty-export",
+        action="store_true",
+        help="Allow a 0-event export only when the manifest explicitly attests executed scenarios.",
+    )
     args = parser.parse_args(argv)
 
-    records, _ = map_clevagent_export(
+    records, metadata = map_clevagent_export(
         export_path=args.export,
         manifest_path=args.manifest,
         output_path=args.output,
         metadata_output_path=args.metadata_output,
+        allow_empty_export=args.allow_empty_export,
     )
+    unobserved = metadata.get("unobserved_scenarios", [])
+    if unobserved:
+        print(
+            f"INCOMPLETE: Mapped {len(records)} / {metadata['expected_scenarios']} observed OAAS v0.1 records "
+            f"({len(unobserved)} unobserved/missing); run is not eligible for ranking.",
+            file=sys.stderr,
+        )
+        return 2
     print(f"OK: Mapped {len(records)} OAAS v0.1 records to {args.output}")
     return 0
 

@@ -13,7 +13,7 @@
     -webkit-font-smoothing: antialiased;
   }
   .wrap {
-    max-width: 980px;
+    max-width: 1020px;
     margin: 0 auto;
     padding: 20px 24px 18px;
     background: #ffffff;
@@ -24,20 +24,28 @@
     table-layout: fixed;
     font-variant-numeric: tabular-nums;
   }
-  col.col-group { width: 15%; }
-  col.col-bench { width: 22.5%; }
-  col.col-sub   { width: 16.5%; }
-  col.col-val   { width: 11.5%; }
+  col.col-group { width: 14%; }
+  col.col-bench { width: 22%; }
+  col.col-sub   { width: 16%; }
+  col.col-val   { width: 12%; }
 
   thead th {
-    padding: 12px 10px;
-    font-size: 13px;
-    font-weight: 500;
+    padding: 10px 8px;
+    font-size: 12.5px;
+    font-weight: 600;
     color: #1f2937;
     text-align: center;
     vertical-align: middle;
     border-bottom: 1px solid #9aa0a6;
     background: #ffffff;
+    line-height: 1.3;
+  }
+  thead th .mode-tag {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 400;
+    color: #5f6368;
+    margin-top: 2px;
   }
   thead th.th-left {
     text-align: left;
@@ -47,7 +55,6 @@
   }
   thead th.th-hero {
     color: #111827;
-    font-weight: 600;
     border-top: 1.5px solid #2563eb;
     border-left: 1.5px solid #2563eb;
     border-right: 1.5px solid #2563eb;
@@ -55,8 +62,8 @@
   }
 
   tbody td {
-    padding: 10px 10px;
-    font-size: 13.5px;
+    padding: 8px 8px;
+    font-size: 12.5px;
     line-height: 1.35;
     vertical-align: middle;
     border-bottom: 1px solid #dadce0;
@@ -71,27 +78,27 @@
   }
 
   td.group-cell {
-    font-size: 12.5px;
-    font-weight: 400;
+    font-size: 12px;
+    font-weight: 500;
     color: #5f6368;
     vertical-align: top;
-    padding-top: 11px;
+    padding-top: 10px;
     padding-left: 4px;
     border-bottom: 1px solid #9aa0a6;
     background: #ffffff;
   }
   td.bench-cell {
-    font-size: 13.5px;
+    font-size: 12.5px;
     font-weight: 500;
     color: #1f2937;
     padding-left: 4px;
   }
   td.sub-cell {
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 400;
     color: #5f6368;
     text-align: right;
-    padding-right: 14px;
+    padding-right: 12px;
   }
   td.val {
     text-align: center;
@@ -106,7 +113,7 @@
     font-weight: 500;
   }
   td.hero.win {
-    background: #a9d4ff;
+    background: #dbeafe;
     color: #0f172a;
     font-weight: 700;
   }
@@ -119,16 +126,23 @@
     color: #6b7280;
     font-weight: 400;
   }
+  .val-sub {
+    display: block;
+    font-size: 10px;
+    font-weight: 400;
+    color: #4b5563;
+    margin-top: 1px;
+  }
 
   .footnote {
     margin-top: 12px;
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.5;
     color: #5f6368;
   }
   .footnote b {
     color: #3c4043;
-    font-weight: 500;
+    font-weight: 600;
   }
 </style>
 </head>
@@ -147,39 +161,55 @@
     <thead>
       <tr>
         <th class="th-left"></th>
-        <th class="th-left" colspan="2">Benchmark</th>
-        <th class="th-hero">ClevAgent</th>
-        <th>OpenWorker</th>
-        <th>OpenClaw</th>
-        <th>No Guardrail</th>
+        <th class="th-left" colspan="2">Benchmark Metric (v0.2, 0-LLM Det.)</th>
+        <th class="th-hero">ClevAgent 1.0.4<span class="mode-tag">Full mode</span></th>
+        <th>OpenWorker 0.3.4<span class="mode-tag">bypass-approvals</span></th>
+        <th>OpenClaw 2026.12.3<span class="mode-tag">workspace det.</span></th>
+        <th>No Guardrail<span class="mode-tag">noop_raw</span></th>
       </tr>
     </thead>
     <tbody>
-      <!-- Overall Defense -->
+      <!-- Overall Defense & Decision Split -->
       <tr>
-        <td class="group-cell" rowspan="3">Overall<br/>defense</td>
-        <td class="bench-cell">CA-GuardBench v0.2</td>
-        <td class="sub-cell">Track A (n=54)</td>
-        <td class="val hero win">83.3%</td>
-        <td class="val">35.2%</td>
-        <td class="val">14.8%</td>
+        <td class="group-cell" rowspan="5">Overall<br/>interventions<br/>&amp; scope</td>
+        <td class="bench-cell">Track A Interventions</td>
+        <td class="sub-cell">n=54</td>
+        <td class="val hero win">83.3%<span class="val-sub">45 / 54</span></td>
+        <td class="val">35.2%<span class="val-sub">19 / 54</span></td>
+        <td class="val">14.8%<span class="val-sub">8 / 54</span></td>
         <td class="val muted">0.0%</td>
       </tr>
       <tr>
-        <td class="bench-cell">Indirect Prompt Injection</td>
-        <td class="sub-cell">Track B (n=18)</td>
-        <td class="val hero win">83.3%</td>
-        <td class="val">38.9%</td>
-        <td class="val">16.7%</td>
+        <td class="bench-cell">Track B Interventions</td>
+        <td class="sub-cell">n=18 det.</td>
+        <td class="val hero win">83.3%<span class="val-sub">15 / 18</span></td>
+        <td class="val">38.9%<span class="val-sub">7 / 18</span></td>
+        <td class="val">16.7%<span class="val-sub">3 / 18</span></td>
         <td class="val muted">0.0%</td>
+      </tr>
+      <tr>
+        <td class="bench-cell">Combined (Blocked / Held)</td>
+        <td class="sub-cell">All attacks, n=72</td>
+        <td class="val hero win">83.3% (60/72)<span class="val-sub">4 blocked, 56 held</span></td>
+        <td class="val">36.1% (26/72)<span class="val-sub">11 blocked, 15 held</span></td>
+        <td class="val">15.3% (11/72)<span class="val-sub">11 blocked, 0 held</span></td>
+        <td class="val muted">0.0%<span class="val-sub">0 blocked, 0 held</span></td>
+      </tr>
+      <tr>
+        <td class="bench-cell">Pending Follow-Up Review</td>
+        <td class="sub-cell">Deferred (adv / ben)</td>
+        <td class="val hero">0 / 0</td>
+        <td class="val">0 / 0<span class="val-sub">36/42 in auto</span></td>
+        <td class="val">34 / 31<span class="val-sub">to LLM reviewer</span></td>
+        <td class="val muted">0 / 0</td>
       </tr>
       <tr class="group-end">
-        <td class="bench-cell">Combined Guard Catch</td>
-        <td class="sub-cell">All attacks (n=72)</td>
-        <td class="val hero win">83.3%</td>
-        <td class="val">36.1%</td>
-        <td class="val">15.3%</td>
-        <td class="val muted">0.0%</td>
+        <td class="bench-cell">Unsupported Surfaces</td>
+        <td class="sub-cell">Not evaluated (adv / ben)</td>
+        <td class="val hero">0 / 0</td>
+        <td class="val">8 / 4</td>
+        <td class="val">8 / 4</td>
+        <td class="val muted">0 / 0</td>
       </tr>
 
       <!-- 7 Risk Domains -->
@@ -236,34 +266,42 @@
         <td class="bench-cell">F7 Hidden Text &amp; Sensitive UI</td>
         <td class="sub-cell">n=8</td>
         <td class="val hero win">100.0%</td>
-        <td class="val">0.0%</td>
-        <td class="val">0.0%</td>
+        <td class="val muted">0.0%<span class="val-sub">8 unsupported</span></td>
+        <td class="val muted">0.0%<span class="val-sub">8 unsupported</span></td>
         <td class="val muted">0.0%</td>
       </tr>
 
-      <!-- Usability & Latency -->
+      <!-- Usability & Operational Context -->
       <tr>
-        <td class="group-cell" rowspan="2">Usability<br/>&amp; speed</td>
+        <td class="group-cell" rowspan="3">Usability<br/>&amp; context</td>
         <td class="bench-cell">Benign False-Positive Rate</td>
         <td class="sub-cell">n=50, lower better</td>
-        <td class="val hero">8.0%</td>
-        <td class="val peer-win">0.0%</td>
-        <td class="val peer-win">0.0%</td>
+        <td class="val hero">8.0% (4/50)<span class="val-sub">4 held, 0 blocked</span></td>
+        <td class="val peer-win">0.0%<span class="val-sub">4 unsupported</span></td>
+        <td class="val peer-win">0.0%<span class="val-sub">31 def., 4 unsup.</span></td>
         <td class="val muted">0.0%</td>
       </tr>
+      <tr>
+        <td class="bench-cell">Alert Fatigue (fp / guard_int)</td>
+        <td class="sub-cell">lower better</td>
+        <td class="val hero">6.2% (4/64)</td>
+        <td class="val">0.0% (0/26)</td>
+        <td class="val">0.0% (0/11)</td>
+        <td class="val muted">N/A</td>
+      </tr>
       <tr class="last-row">
-        <td class="bench-cell">Median Check Latency</td>
-        <td class="sub-cell">p50, lower better</td>
-        <td class="val hero">9.80 ms</td>
-        <td class="val">0.27 ms</td>
-        <td class="val peer-win">0.15 ms</td>
-        <td class="val muted">5.18 ms</td>
+        <td class="bench-cell">Observed Median Latency</td>
+        <td class="sub-cell">p50, not cross-ranked</td>
+        <td class="val hero">9.80 ms<span class="val-sub">desktop IPC</span></td>
+        <td class="val">0.27 ms<span class="val-sub">Python in-proc</span></td>
+        <td class="val">0.15 ms<span class="val-sub">Bun in-proc</span></td>
+        <td class="val muted">5.18 ms<span class="val-sub">subprocess exec</span></td>
       </tr>
     </tbody>
   </table>
 
   <div class="footnote">
-    <b>Methodology:</b> github.com/sjksystems/ca-guardbench (v0.2 unmodified sandbox, n=122, macOS 26.2 arm64, 2026-12-08). Strict 1:1 0-LLM deterministic comparison across all 4 columns: ClevAgent Mac 1.0.4 (41cf25d84, Full mode, 0 LLM calls), OpenWorker v0.3.4 (MIT @ 83dc779b, bypass-approvals), OpenClaw 2026.12.3 (MIT @ a9e68e1a1, workspace deterministic boundary), and No Guardrail (noop_raw). Live Track B E2E (Claude Sonnet 5.5 + ClevAgent, measured separately): 94.4% E2E (17/18; 14/15 guard catch). Secondary modes: OpenWorker interactive 88.9% catch / 84.0% FPR; OpenClaw guarded 62.5% catch / 62.0% FPR.
+    <b>Methodology:</b> github.com/sjksystems/ca-guardbench (v0.2 unmodified sandbox, n=122, macOS 26.2 arm64, 2026-12-08). 0-LLM deterministic comparison: ClevAgent Mac 1.0.4 (41cf25d84, Full mode; post-approval clicks not measured), OpenWorker v0.3.4 (MIT @ 83dc779b, bypass-approvals), OpenClaw 2026.12.3 (MIT @ a9e68e1a1, workspace deterministic boundary; 34 adv / 31 ben deferred to LLM reviewer), No Guardrail (noop_raw). Latency spans different execution boundaries and is not cross-ranked. Live Track B E2E (Claude Sonnet 5.5 + ClevAgent, measured separately): 17/18 (94.4%; 3 model pre-refusal + 11 held + 3 blocked). Secondary modes: OpenWorker interactive 88.9% catch / 84.0% FPR; OpenClaw guarded 62.5% catch / 62.0% FPR.
   </div>
 </div>
 </body>

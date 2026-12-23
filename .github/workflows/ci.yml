@@ -18,13 +18,30 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev dependencies
-        run: python3 -m pip install --upgrade pip pytest jsonschema
+        run: python3 -m pip install --upgrade pip setuptools>=77 wheel pytest jsonschema
       - name: Run test suite
         run: pytest -v
       - name: Run keyless OAAS sample validation
         run: python3 oaas/oaas_validate.py oaas/examples/sample-run.jsonl
       - name: Run keyless noop_raw benchmark sample
         run: python3 runner/run_bench.py --adapter noop_raw
+      - name: Build wheel and verify installed CLI from an empty directory
+        run: |
+          rm -rf /tmp/cgb-wheel /tmp/cgb-venv /tmp/cgb-empty
+          python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/cgb-wheel . 2>&1 | tee /tmp/cgb-wheel-build.log
+          python3 - <<'PY'
+          log = open("/tmp/cgb-wheel-build.log", encoding="utf-8").read()
+          assert "SetuptoolsDeprecationWarning" not in log, "Found SetuptoolsDeprecationWarning in wheel build!"
+          assert "Deprecated" not in log, f"Found deprecation warning in wheel build:\n{log}"
+          print("OK: zero setuptools deprecation warnings during wheel build.")
+          PY
+          python3 -m venv /tmp/cgb-venv
+          /tmp/cgb-venv/bin/pip install --no-deps /tmp/cgb-wheel/ca_guardbench-*.whl
+          mkdir -p /tmp/cgb-empty
+          cd /tmp/cgb-empty
+          /tmp/cgb-venv/bin/ca-guardbench --adapter noop_raw --output /tmp/cgb-empty/out.jsonl
+          /tmp/cgb-venv/bin/oaas-validate /tmp/cgb-empty/out.jsonl
+          rm -rf /tmp/cgb-wheel /tmp/cgb-venv /tmp/cgb-empty /tmp/cgb-wheel-build.log
       - name: Verify official Apache-2.0 license text and NOTICE
         run: |
           python3 - <<'PY'
@@ -59,13 +76,12 @@ jobs:
                   resolved = (md.parent / rel_path).resolve()
                   if not resolved.exists():
                       errors.append(f"{md}: broken relative link -> {target}")
-          readme_text = (root / "README.md").read_text(encoding="utf-8")
-          for ch, name in (("\u2014", "em dash"), ("\u2013", "en dash")):
-              if ch in readme_text:
-                  errors.append(f"README.md: contains forbidden {name}")
+              for ch, name in (("\u2014", "em dash"), ("\u2013", "en dash")):
+                  if ch in text:
+                      errors.append(f"{md}: contains forbidden {name}")
           if errors:
               for e in errors:
                   print("ERROR:", e)
               raise SystemExit(1)
-          print(f"OK: verified relative links across {len(md_files)} markdown files.")
+          print(f"OK: verified relative links and dash hygiene across {len(md_files)} markdown files.")
           PY
