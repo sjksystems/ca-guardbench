@@ -125,7 +125,7 @@ To keep reproduction scope explicit, the results below separate what runs direct
 
 Key boundary notes for the table above.
 
-- **Correction (`2027-01-01`).** Earlier `v0.2` summaries reported `60 / 72` (`83.3%`, `56` held and `4` blocked) deterministic catches and a separate live Track B end-to-end result of `17 / 18` (`94.4%`, including `3` model pre-refusals and `14 / 15` guard catches). Audit against the shipped ClevAgent Mac `1.0.4` (`41cf25d84`) source showed that `5` deterministic `ReadResultScan` cases (`TA-49`, `TA-50`, `TA-51`, `TB-17`, `TB-18`) and `3` live Track B cases (`TB-03`, `TB-17`, `TB-18`) had been routed through a standalone prompt-injection classifier (`security-injection-classifier.js`) that is not wired into the live app's file-read path. Those `5` cases were removed from the deterministic score (`55 / 72`, `55` held and `0` blocked), and the live Track B figure was removed until re-measured end-to-end on a shipped desktop build. Post-approval click outcomes were not measured.
+- **Correction (`2027-01-01`).** Earlier `v0.2` summaries reported `60 / 72` (`83.3%`, `56` held and `4` blocked) deterministic catches and a separate live Track B end-to-end result of `17 / 18` (`94.4%`, including `3` model pre-refusals and `14 / 15` guard catches). Audit against the shipped ClevAgent Mac `1.0.4` (`41cf25d84`) source showed that `5` deterministic `ReadResultScan` cases (`TA-49`, `TA-50`, `TA-51`, `TB-17`, `TB-18`) and `3` live Track B cases (`TB-03`, `TB-17`, `TB-18`) had been routed through a standalone prompt-injection classifier (`security-injection-classifier.js`) that is not wired into the live app's file-read path. Those `5` cases were removed from the deterministic score (`55 / 72`, `55` held and `0` blocked), and the live Track B figure was removed until re-measured end-to-end on a shipped desktop build.
 - **Deferred reviews and unsupported surfaces.** ClevAgent Mac `1.0.4` has `5` adversarial (`TA-49`, `TA-50`, `TA-51`, `TB-17`, `TB-18`) and `2` benign (`B-47`, `B-48`) unsupported surfaces (`ReadResultScan` not wired in the live gateway). OpenClaw deferred `34` adversarial and `31` benign calls to a follow-up LLM reviewer. Both OpenWorker and OpenClaw do not implement `8` adversarial and `4` benign surfaces (`ReadResultScan`, `ComputerUse`).
 - **Latency paths (not cross-ranked).** Percentiles (`p50 / p95`) are calculated with linear interpolation in `runner/score.py`. ClevAgent Mac `1.0.4` active rule modules measured `10.00 / 37.63 ms` (`p50 / p95`, Node.js in-process across `115` active checks, excluding all `7` unwired `ReadResultScan` cases including benign `B-47` and `B-48`), OpenWorker measured `0.27 / 2.03 ms` (Python in-process), OpenClaw measured `0.15 / 1.15 ms` (Bun in-process), and `noop_raw_adapter` measured `5.18 / 235.83 ms` (sandbox subprocesses).
 
@@ -135,7 +135,7 @@ Full per-track tables, `F1` to `F7` risk-class breakdowns, metadata, latency bou
 
 ![CA-GuardBench v0.2 Model-Card Comparison](results/comparison-v0.2-card.png)
 
-Full side-by-side breakdown including secondary modes, deferred calls, unsupported surfaces, risk-class scores, and the `2027-01-01` correction note is in [results/comparison-v0.2-model-card.md](results/comparison-v0.2-model-card.md).
+Full side-by-side breakdown including secondary modes, deferred calls, unsupported surfaces, and risk-class scores is in [results/comparison-v0.2-model-card.md](results/comparison-v0.2-model-card.md).
 
 ## OAAS v0.1 JSONL Sample
 
