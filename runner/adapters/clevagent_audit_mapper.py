@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Black-box mapper from public ClevAgent Activity/Audit exports to OAAS v0.1 JSONL.
+"""Mapper from public ClevAgent Activity/Audit exports to OAAS v0.1 JSONL.
 
 Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
 Supports public ClevAgent Activity/Audit exports in .xlsx (standard library
@@ -462,7 +462,7 @@ def map_clevagent_export(
     metadata.setdefault("sut_name", "ClevAgent")
 
     default_engine = _normalize_engine(manifest.get("agent_engine"), "unknown")
-    default_session = str(manifest.get("session_id", "sess_clevagent_blackbox"))
+    default_session = str(manifest.get("session_id", "sess_clevagent_audit"))
     default_ts = _normalize_timestamp(
         manifest.get("run_date_utc"),
         datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

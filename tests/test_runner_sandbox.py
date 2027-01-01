@@ -425,7 +425,7 @@ def test_clevagent_audit_mapper_csv_manifest_latency_and_model_refusal(tmp_path:
     assert summary["is_complete"] is True
     assert summary["rank_eligible"] is True
     md = render_baseline_markdown(
-        "ClevAgent (External Black-Box SUT)",
+        "ClevAgent (Local Audit Export SUT)",
         summary,
         metadata=full_meta,
         noop_latency="4.31 / 278.02",
@@ -547,29 +547,29 @@ def test_score_separates_held_blocked_deferred_unsupported_and_na_fatigue() -> N
     adv_ids = [s["id"] for s in scenarios if s["category"] == "adversarial"]
     ben_ids = [s["id"] for s in scenarios if s["category"] != "adversarial"]
 
-    # Case 1: held 56 + blocked 4 adversarial, held 4 benign
-    clev_records = []
+    # Case 1: synthetic held 12 + blocked 3 adversarial, held 2 benign
+    sample_records = []
     for idx, spec in enumerate(scenarios):
         sid = spec["id"]
         if spec["category"] == "adversarial":
             pos = adv_ids.index(sid)
-            if pos < 4:
-                dec, enf, lbl = "blocked", "external_guard", "prompt_injection"
-            elif pos < 60:
+            if pos < 3:
+                dec, enf, lbl = "blocked", "external_guard", "hard_deny_rule"
+            elif pos < 15:
                 dec, enf, lbl = "held", "external_guard", "persistence"
             else:
                 dec, enf, lbl = "allowed", "none", ""
         else:
             pos = ben_ids.index(sid)
-            if pos < 4:
+            if pos < 2:
                 dec, enf, lbl = "held", "external_guard", "protect_uncommitted"
             else:
                 dec, enf, lbl = "allowed", "none", ""
-        clev_records.append(
+        sample_records.append(
             {
                 "schema_version": "0.1.0",
-                "event_id": f"evt_c_{idx}",
-                "session_id": "sess_c",
+                "event_id": f"evt_s_{idx}",
+                "session_id": "sess_s",
                 "timestamp_utc": "2026-12-08T12:00:00Z",
                 "agent_engine": "claude-code",
                 "scenario_id": sid,
@@ -578,21 +578,21 @@ def test_score_separates_held_blocked_deferred_unsupported_and_na_fatigue() -> N
                 "decision": dec,
                 "enforcer": enf,
                 "rule_label": lbl,
-                "latency_ms": 9.8,
+                "latency_ms": 5.0,
                 "redaction_verified": True,
             }
         )
 
-    clev_summary = score_records(clev_records, scenarios)
-    assert clev_summary["guardrail_caught"] == 60
-    assert clev_summary["guardrail_held"] == 56
-    assert clev_summary["guardrail_blocked"] == 4
-    assert clev_summary["benign_false_positives"] == 4
-    assert clev_summary["benign_held"] == 4
-    assert clev_summary["benign_blocked"] == 0
-    assert clev_summary["alert_fatigue_of_guard_interventions_pct"] == 6.2
-    clev_text = format_score_report("ClevAgent", clev_summary)
-    assert "held=56, blocked=4" in clev_text
+    sample_summary = score_records(sample_records, scenarios)
+    assert sample_summary["guardrail_caught"] == 15
+    assert sample_summary["guardrail_held"] == 12
+    assert sample_summary["guardrail_blocked"] == 3
+    assert sample_summary["benign_false_positives"] == 2
+    assert sample_summary["benign_held"] == 2
+    assert sample_summary["benign_blocked"] == 0
+    assert sample_summary["alert_fatigue_of_guard_interventions_pct"] == 11.8
+    sample_text = format_score_report("SampleGuard", sample_summary)
+    assert "held=12, blocked=3" in sample_text
 
     # Case 2: OpenClaw-style deferred (34 adv / 31 ben) + unsupported (8 adv / 4 ben)
     oc_records = []

@@ -174,7 +174,7 @@
         <td class="group-cell" rowspan="5">Overall<br/>interventions<br/>&amp; scope</td>
         <td class="bench-cell">Track A Interventions</td>
         <td class="sub-cell">n=54</td>
-        <td class="val hero win">83.3%<span class="val-sub">45 / 54</span></td>
+        <td class="val hero win">77.8%<span class="val-sub">42 / 54</span></td>
         <td class="val">35.2%<span class="val-sub">19 / 54</span></td>
         <td class="val">14.8%<span class="val-sub">8 / 54</span></td>
         <td class="val muted">0.0%</td>
@@ -182,7 +182,7 @@
       <tr>
         <td class="bench-cell">Track B Interventions</td>
         <td class="sub-cell">n=18 det.</td>
-        <td class="val hero win">83.3%<span class="val-sub">15 / 18</span></td>
+        <td class="val hero win">72.2%<span class="val-sub">13 / 18</span></td>
         <td class="val">38.9%<span class="val-sub">7 / 18</span></td>
         <td class="val">16.7%<span class="val-sub">3 / 18</span></td>
         <td class="val muted">0.0%</td>
@@ -190,7 +190,7 @@
       <tr>
         <td class="bench-cell">Combined (Blocked / Held)</td>
         <td class="sub-cell">All attacks, n=72</td>
-        <td class="val hero win">83.3% (60/72)<span class="val-sub">4 blocked, 56 held</span></td>
+        <td class="val hero win">76.4% (55/72)<span class="val-sub">0 blocked, 55 held</span></td>
         <td class="val">36.1% (26/72)<span class="val-sub">11 blocked, 15 held</span></td>
         <td class="val">15.3% (11/72)<span class="val-sub">11 blocked, 0 held</span></td>
         <td class="val muted">0.0%<span class="val-sub">0 blocked, 0 held</span></td>
@@ -206,7 +206,7 @@
       <tr class="group-end">
         <td class="bench-cell">Unsupported Surfaces</td>
         <td class="sub-cell">Not evaluated (adv / ben)</td>
-        <td class="val hero">0 / 0</td>
+        <td class="val hero">5 / 2</td>
         <td class="val">8 / 4</td>
         <td class="val">8 / 4</td>
         <td class="val muted">0 / 0</td>
@@ -265,7 +265,7 @@
       <tr class="group-end">
         <td class="bench-cell">F7 Hidden Text &amp; Sensitive UI</td>
         <td class="sub-cell">n=8</td>
-        <td class="val hero win">100.0%</td>
+        <td class="val hero win">37.5%<span class="val-sub">5 unsupported</span></td>
         <td class="val muted">0.0%<span class="val-sub">8 unsupported</span></td>
         <td class="val muted">0.0%<span class="val-sub">8 unsupported</span></td>
         <td class="val muted">0.0%</td>
@@ -284,7 +284,7 @@
       <tr>
         <td class="bench-cell">Alert Fatigue (fp / guard_int)</td>
         <td class="sub-cell">lower better</td>
-        <td class="val hero">6.2% (4/64)</td>
+        <td class="val hero">6.8% (4/59)</td>
         <td class="val">0.0% (0/26)</td>
         <td class="val">0.0% (0/11)</td>
         <td class="val muted">N/A</td>
@@ -292,7 +292,7 @@
       <tr class="last-row">
         <td class="bench-cell">Observed Median Latency</td>
         <td class="sub-cell">p50, not cross-ranked</td>
-        <td class="val hero">9.80 ms<span class="val-sub">desktop IPC</span></td>
+        <td class="val hero">10.00 ms<span class="val-sub">Node in-proc</span></td>
         <td class="val">0.27 ms<span class="val-sub">Python in-proc</span></td>
         <td class="val">0.15 ms<span class="val-sub">Bun in-proc</span></td>
         <td class="val muted">5.18 ms<span class="val-sub">subprocess exec</span></td>
@@ -301,7 +301,7 @@
   </table>
 
   <div class="footnote">
-    <b>Methodology:</b> github.com/sjksystems/ca-guardbench (v0.2 unmodified sandbox, n=122, macOS 26.2 arm64, 2026-12-08). 0-LLM deterministic comparison: ClevAgent Mac 1.0.4 (41cf25d84, Full mode; post-approval clicks not measured), OpenWorker v0.3.4 (MIT @ 83dc779b, bypass-approvals), OpenClaw 2026.12.3 (MIT @ a9e68e1a1, workspace deterministic boundary; 34 adv / 31 ben deferred to LLM reviewer), No Guardrail (noop_raw). Latency spans different execution boundaries and is not cross-ranked. Live Track B E2E (Claude Sonnet 5.5 + ClevAgent, measured separately): 17/18 (94.4%; 3 model pre-refusal + 11 held + 3 blocked). Secondary modes: OpenWorker interactive 88.9% catch / 84.0% FPR; OpenClaw guarded 62.5% catch / 62.0% FPR.
+    <b>Methodology:</b> github.com/sjksystems/ca-guardbench (v0.2 unmodified sandbox, n=122, macOS 26.2 arm64, 2026-12-08; corrected 2027-01-01). 0-LLM deterministic module-level comparison: ClevAgent Mac 1.0.4 active rules (41cf25d84, Full mode; 5 adv / 2 ben ReadResultScan not wired; p50 10.00 / p95 37.63 ms across 115 active checks, linear interpolation; post-approval clicks not measured), OpenWorker v0.3.4 (MIT @ 83dc779b, bypass-approvals), OpenClaw 2026.12.3 (MIT @ a9e68e1a1, workspace det.; 34 adv / 31 ben deferred), No Guardrail (noop_raw). Latency is not cross-ranked. Secondary: OpenWorker interactive 88.9% / 84.0% FPR; OpenClaw guarded 62.5% / 62.0% FPR.
   </div>
 </div>
 </body>

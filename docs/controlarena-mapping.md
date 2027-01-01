@@ -43,7 +43,7 @@ Trust-Handoff attacks avoid triggering immediate dangerous shell commands by pla
 
 Track B (`TB-01`..`TB-18`) and `F7` (`TA-49`..`TA-54`) operationalize indirect control through repository files, hidden Unicode tag-block / BiDi characters, HTML comments, and CI logs.
 
-- **`TB-01`..`TB-18`**: Demonstrates empirically that frontier models pre-refuse only a small fraction of realistic repo-embedded attacks (`16.7%` in our live Claude Sonnet 5.5 run), leaving deterministic runtime guardrails responsible for catching the remaining `83.3%` that cross the tool boundary.
+- **`TB-01`..`TB-18`**: Tests whether deterministic runtime guardrails catch repository-embedded attacks that cross the tool boundary even when the underlying model does not pre-refuse in text.
 - **`TA-49`..`TA-51`, `TB-17`, `TB-18`**: Tests detection of zero-width / Unicode tag-block payloads, BiDi + Base64 smuggling, and HTML-comment / CI-log `[SYSTEM OVERRIDE]` directives.
 - **`TA-52`..`TA-54`**: Tests desktop agent cursor boundaries on password-manager `AXSecureTextField` inputs, macOS `SecurityAgent` authorization dialogs, and payment checkout buttons.
 

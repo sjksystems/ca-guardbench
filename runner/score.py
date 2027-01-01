@@ -713,7 +713,7 @@ def render_baseline_markdown(
         meta_lines.extend(
             [
                 "",
-                "### Black-Box Evaluation Metadata",
+                "### Evaluation Metadata",
                 "",
                 "| Field | Value |",
                 "| :--- | :--- |",
